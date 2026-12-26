@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import type { TaxSettings } from '@/types';
 
 export { parseInputToKopiyky, kopiykyToInput, formatUAH } from '@shared/financials';
@@ -326,7 +327,7 @@ export function pricePerLesson(totalKopiyky: number, lessonsCount: number): numb
 
 /** Convert Date to YYYY-MM-DD for <input type="date"> */
 export function toInputDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return format(date, 'yyyy-MM-dd');
 }
 
 /** Parse YYYY-MM-DD from <input type="date"> to local Date */

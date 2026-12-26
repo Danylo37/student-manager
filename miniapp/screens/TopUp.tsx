@@ -75,8 +75,8 @@ export default function TopUp({ data, studentId }: { data: Data; studentId: numb
         {lessons > 0 && hasPrice && (
           <>
             За ціною {formatUAH(student.priceKopiyky!)} за урок це{' '}
-            {formatUAH(student.priceKopiyky! * lessons)}. Якщо для учня є пакет зі знижкою, ПК
-            порахує суму за ним.
+            {formatUAH(student.priceKopiyky! * lessons)}. Пакет зі знижкою та борг за старою ціною
+            ПК врахує сам.
           </>
         )}
         {lessons > 0 &&

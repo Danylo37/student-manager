@@ -3,6 +3,7 @@ import useAppStore from '@/store/appStore';
 import useLessons from '@/hooks/useLessons';
 import { getLessonStatus, getStatusLabel, shouldBeCompleted } from '@/utils/lessonStatus';
 import { DatePickerInput, TimePickerInput } from '../common/DateTimePicker';
+import LessonPrice from '../common/LessonPrice';
 import { useNotification } from '../common/NotificationProvider';
 import { submitOnEnter } from '@/utils/keyboard';
 import Modal from './Modal';
@@ -213,6 +214,11 @@ function EditLessonModal() {
               ? `Пробний урок · 30 хв | Статус: ${statusLabel}`
               : `Баланс: ${selectedLesson.balance} | Статус: ${statusLabel}`}
           </div>
+          {!selectedLesson.is_trial && (
+            <div className="mt-1">
+              <LessonPrice lessonId={selectedLesson.id} />
+            </div>
+          )}
         </div>
 
         {/* Date and time */}

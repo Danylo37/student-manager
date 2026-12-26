@@ -1,6 +1,6 @@
 import { useMemo, useCallback } from 'react';
 import useAppStore from '@/store/appStore';
-import type { DiscountInput, Student } from '@/types';
+import type { DiscountInput, StartingPayment, Student } from '@/types';
 
 interface StudentStats {
   total: number;
@@ -28,6 +28,7 @@ interface UseStudentsReturn {
     price?: number | null,
     isTaxExempt?: boolean,
     discount?: DiscountInput | null,
+    payment?: StartingPayment | null,
   ) => Promise<Student>;
   deleteStudent: (studentId: number, refundAdvance: boolean) => Promise<void>;
   updateBalance: (studentId: number, amount: number) => Promise<number>;

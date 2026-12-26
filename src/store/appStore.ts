@@ -70,13 +70,14 @@ const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  addStudent: async (name, balance, priceKopiyky, isTaxExempt, discount) => {
+  addStudent: async (name, balance, priceKopiyky, isTaxExempt, discount, payment) => {
     const { id } = await window.electron.addStudent(
       name,
       balance,
       priceKopiyky ?? null,
       !!isTaxExempt,
       discount ?? null,
+      payment ?? null,
     );
     await get().loadStudents();
     return get().students.find((s) => s.id === id)!;

@@ -8,6 +8,7 @@ import {
 } from '@/utils/lessonStatus.ts';
 import useAppStore from '@/store/appStore';
 import { useNotification } from '../common/NotificationProvider';
+import { formatUAH } from '@/utils/financials';
 import { rejectionReason } from '@/utils/ipc';
 import type { Lesson } from '@/types';
 
@@ -46,6 +47,7 @@ function LessonCard({ lesson }: LessonCardProps) {
 
   // Show payment button only for completed lessons; a trial one is free
   const isTrial = !!lesson.is_trial;
+  const price = lesson.is_completed ? lesson.price : (lesson.expected_price ?? null);
   const showPaymentButton = !!lesson.is_completed && !lesson.is_paid && !isTrial;
 
   // A trial lesson is only 30 minutes tall, so it holds a single row
@@ -113,8 +115,15 @@ function LessonCard({ lesson }: LessonCardProps) {
         </div>
       </div>
 
-      {/* Student name */}
-      <div className="text-sm text-gray-700 font-medium truncate">{lesson.student_name}</div>
+      {/* Student name, and the price while hovered */}
+      <div className="flex items-baseline gap-2 text-sm text-gray-700 font-medium">
+        <span className="truncate">{lesson.student_name}</span>
+        {price !== null && (
+          <span className="ml-auto hidden group-hover:inline flex-shrink-0 text-xs font-bold">
+            {formatUAH(price)}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@ interface DateTimePickerProps {
   value: Date | null;
   onChange: (date: Date | null) => void;
   showTimeSelect?: boolean;
+  maxDate?: Date;
   className?: string;
 }
 
@@ -18,6 +19,7 @@ function DateTimePicker({
   value,
   onChange,
   showTimeSelect = false,
+  maxDate,
   className = '',
 }: DateTimePickerProps) {
   const handleChange = (date: Date | null): void => {
@@ -31,6 +33,7 @@ function DateTimePicker({
       selected={value}
       onChange={handleChange}
       showTimeSelect={showTimeSelect}
+      maxDate={maxDate}
       timeFormat="HH:mm"
       timeIntervals={15}
       dateFormat={showTimeSelect ? 'dd.MM.yyyy HH:mm' : 'dd.MM.yyyy'}
@@ -44,18 +47,25 @@ function DateTimePicker({
 interface DatePickerInputProps {
   value: Date | null;
   onChange: (date: Date | null) => void;
+  maxDate?: Date;
   className?: string;
 }
 
 /**
  * Separate Date Picker
  */
-export function DatePickerInput({ value, onChange, className = '' }: DatePickerInputProps) {
+export function DatePickerInput({
+  value,
+  onChange,
+  maxDate,
+  className = '',
+}: DatePickerInputProps) {
   return (
     <DateTimePicker
       value={value}
       onChange={onChange}
       showTimeSelect={false}
+      maxDate={maxDate}
       className={className}
     />
   );

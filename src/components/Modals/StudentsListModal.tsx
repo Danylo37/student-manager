@@ -19,7 +19,7 @@ import { rejectionReason } from '@/utils/ipc';
 import { lessonsWordUA } from '@shared/plural';
 import Modal from './Modal';
 import ActionMenu, { type ActionMenuItem } from '../common/ActionMenu';
-import type { Discount, Student } from '@/types';
+import type { PaymentQuote, Student } from '@/types';
 
 type EditMode = 'balance' | 'price' | 'name' | null;
 
@@ -43,19 +43,23 @@ function StudentsListModal() {
   const [balanceStr, setBalanceStr] = useState('');
   const [priceStr, setPriceStr] = useState('');
   const [nameStr, setNameStr] = useState('');
-  const [discountHint, setDiscountHint] = useState<Discount | null>(null);
+  const [quote, setQuote] = useState<PaymentQuote | null>(null);
 
-  // Check for applicable discount when balance amount changes
+  // What the payment will be recorded as, while its lessons are typed
   useEffect(() => {
     const amount = parseInt(balanceStr);
     if (!editingStudentId || editMode !== 'balance' || !amount || amount <= 0) {
-      setDiscountHint(null);
+      setQuote(null);
       return;
     }
+    let current = true;
     window.electron
-      .findApplicableDiscount(editingStudentId, amount)
-      .then(setDiscountHint)
-      .catch(() => setDiscountHint(null));
+      .getPaymentQuote(editingStudentId, amount)
+      .then((value) => current && setQuote(value))
+      .catch(() => setQuote(null));
+    return () => {
+      current = false;
+    };
   }, [balanceStr, editingStudentId, editMode]);
 
   const stopEditing = () => {
@@ -64,7 +68,7 @@ function StudentsListModal() {
     setBalanceStr('');
     setPriceStr('');
     setNameStr('');
-    setDiscountHint(null);
+    setQuote(null);
   };
 
   /**
@@ -366,10 +370,14 @@ function StudentsListModal() {
                             ✕
                           </button>
                         </div>
-                        {discountHint && (
-                          <div className="text-xs text-green-700 bg-green-50 px-2 py-1 rounded flex items-center gap-1">
-                            <Gift size={12} /> Знижка: {formatUAH(discountHint.total_price)} за{' '}
-                            {discountHint.lessons_count} уроки
+                        {quote && (
+                          <div
+                            className={`text-xs flex items-center gap-1 ${quote.discount ? 'text-green-600' : 'text-gray-500'}`}
+                          >
+                            {quote.discount && <Gift size={12} />}
+                            {quote.discount ? 'За пакетом' : 'До оплати'}: {formatUAH(quote.total)}
+                            {quote.debtLessons > 0 &&
+                              `, з них борг: ${quote.debtLessons} ${lessonsWordUA(quote.debtLessons)}`}
                           </div>
                         )}
                       </div>

@@ -6,6 +6,8 @@ import { useNotification } from '../common/NotificationProvider';
 import { formatUAH, hasAnyTax, parseInputToKopiyky } from '@/utils/financials';
 import { lessonsWordUA } from '@shared/plural';
 import { rejectionReason } from '@/utils/ipc';
+import { paymentMoment } from '@/utils/payments';
+import { DatePickerInput } from '../common/DateTimePicker';
 import Modal from './Modal';
 import type { Discount, DiscountInput, Student } from '@/types';
 
@@ -21,6 +23,8 @@ function AddStudentModal() {
   const [name, setName] = useState('');
   const [priceStr, setPriceStr] = useState('');
   const [balanceStr, setBalanceStr] = useState('');
+  const [paidOn, setPaidOn] = useState<Date | null>(null);
+  const [isExcluded, setIsExcluded] = useState(false);
   const [packageCountStr, setPackageCountStr] = useState('');
   const [packageTotalStr, setPackageTotalStr] = useState('');
   const [taxExempt, setTaxExempt] = useState(false);
@@ -102,6 +106,7 @@ function AddStudentModal() {
         priceKopiyky,
         taxesOn && taxExempt,
         input.discount,
+        { paidAt: paymentMoment(paidOn ?? new Date()), isExcluded },
       );
       showToast(`Учня "${name.trim()}" додано!`, 'success');
       return student;
@@ -142,6 +147,8 @@ function AddStudentModal() {
     setName('');
     setPriceStr('');
     setBalanceStr('');
+    setPaidOn(null);
+    setIsExcluded(false);
     setPackageCountStr('');
     setPackageTotalStr('');
     setTaxExempt(false);
@@ -178,9 +185,7 @@ function AddStudentModal() {
             className={inputClass}
             placeholder="350.00"
           />
-          <p className="text-xs text-gray-500 mt-1">
-            Можна змінити пізніше. 0 — якщо уроки вже оплачені до початку обліку.
-          </p>
+          <p className="text-xs text-gray-500 mt-1">Можна змінити пізніше.</p>
         </div>
 
         <div>
@@ -199,9 +204,32 @@ function AddStudentModal() {
           />
           <p className="text-xs text-gray-500 mt-1">
             {paymentTotal !== null
-              ? `Запишеться як оплата сьогодні: ${balance} ${lessonsWordUA(balance)} на ${formatUAH(paymentTotal)}`
-              : 'Вже оплачені уроки. Запишуться як оплата сьогодні за ціною уроку.'}
+              ? `Запишеться як оплата: ${balance} ${lessonsWordUA(balance)} на ${formatUAH(paymentTotal)}`
+              : 'Вже оплачені уроки. Запишуться як оплата за ціною уроку.'}
           </p>
+          {paymentTotal !== null && (
+            <div className="mt-3 space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Дата оплати</label>
+                <DatePickerInput
+                  value={paidOn ?? new Date()}
+                  onChange={setPaidOn}
+                  maxDate={new Date()}
+                />
+              </div>
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isExcluded}
+                  onChange={(e) => setIsExcluded(e.target.checked)}
+                  className="w-4 h-4 rounded"
+                />
+                <span className="text-sm text-gray-700">
+                  Не враховувати в доходах (оплачено до початку обліку)
+                </span>
+              </label>
+            </div>
+          )}
         </div>
 
         <div>

@@ -24,6 +24,8 @@ export interface Lesson {
   /** 0 | 1 — a free 30-minute trial lesson: no student, no price, no balance. */
   is_trial: number;
   price: number | null; // kopiyky; null until lesson completes
+  /** Scheduled lessons only: the prepaid slot it will take, else the current price. */
+  expected_price?: number | null; // kopiyky
   payment_bundle_id: number | null;
   created_at: string;
   // Joined fields
@@ -125,7 +127,8 @@ export interface CashStats {
   total: number; // kopiyky
   taxable: number; // kopiyky; the part of total the percentage taxes are charged on
   lessons: number; // lessons bought
-  payments: number; // number of payments
+  corrections: number; // kopiyky; the part of total entered as corrections of the income
+  excluded: number; // kopiyky; received but kept out of the income, not in total
 }
 
 /** One balance change made by the teacher: who paid, for how many lessons, for how much. */
@@ -133,9 +136,77 @@ export interface BalanceHistoryEntry {
   id: number;
   student_id: number | null;
   student_name: string;
-  lessons: number; // signed: +N paid, -N removed
+  lessons: number; // signed: +N paid, -N removed, 0 a correction of the income
   amount: number | null; // kopiyky; null when no price was known
+  income: number; // kopiyky; what the row adds to the cash
+  note: string | null;
+  paid_at: string; // ISO (UTC)
   created_at: string; // ISO (UTC)
+  is_tax_exempt: number; // 0 | 1
+  is_excluded: number; // 0 | 1
+  /** 0 | 1: without money in the ledger there is nothing to change. */
+  has_money: number;
+  is_edited: number; // 0 | 1
+}
+
+export interface PaymentState {
+  amount: number | null; // kopiyky
+  paidAt: string; // ISO (UTC)
+  isTaxExempt: boolean;
+  isExcluded: boolean;
+  note: string | null;
+}
+
+/** What was done to a payment after it was recorded. */
+export interface PaymentChange {
+  id: number;
+  history_id: number;
+  student_name: string | null;
+  lessons: number;
+  action: 'add' | 'edit' | 'delete';
+  before: PaymentState | null;
+  after: PaymentState | null;
+  created_at: string; // ISO (UTC)
+}
+
+/** Only what is given is changed; amount is signed kopiyky, paidAt a UTC ISO string. */
+export type PaymentEdit = Partial<Omit<PaymentState, 'amount'>> & { amount?: number };
+
+export interface CorrectionInput {
+  amount: number;
+  paidAt: string;
+  isTaxExempt: boolean;
+  note: string | null;
+}
+
+/** What a payment for N lessons will cost; null when no price is set. */
+export interface PaymentQuote {
+  total: number; // kopiyky
+  discount: Discount | null;
+  /** Unpaid lessons it closes, each at the price of its own date. */
+  debtLessons: number;
+}
+
+/** Where the price of a lesson comes from; all money in kopiyky. */
+export interface PriceDetails {
+  price: number | null;
+  state: 'trial' | 'paid' | 'handPaid' | 'debt' | 'reserved' | 'ahead';
+  priceSince: string | null; // ISO (UTC)
+  payment: {
+    paidAt: string; // ISO (UTC)
+    lessons: number;
+    amount: number;
+    regularPrice: number | null; // per lesson, without a package
+    lessonNumber: number | null;
+    lessonsLeft: number;
+    lessonsRefunded: number;
+    /** Total of the whole payment when it was split by price. */
+    partOf: number | null;
+    isTaxExempt: boolean;
+    isExcluded: boolean;
+    isEdited: boolean;
+    note: string | null;
+  } | null;
 }
 
 /** What is still open at a moment: paid ahead vs given and not paid for. */
@@ -150,6 +221,12 @@ export interface BalanceTotals {
 export interface DiscountInput {
   lessonsCount: number;
   totalPriceKopiyky: number;
+}
+
+/** When the starting balance was paid, and whether it counts as income. */
+export interface StartingPayment {
+  paidAt: string; // UTC ISO
+  isExcluded: boolean;
 }
 
 export interface AddLessonData {
@@ -180,6 +257,7 @@ export interface ElectronAPI {
     priceKopiyky?: number | null,
     isTaxExempt?: boolean,
     discount?: DiscountInput | null,
+    payment?: StartingPayment | null,
   ) => Promise<{ id: number; name: string; balance: number }>;
   updateBalance: (
     studentId: number,
@@ -215,7 +293,7 @@ export interface ElectronAPI {
   ) => Promise<{ id: number }>;
   deleteDiscount: (discountId: number) => Promise<void>;
   toggleDiscountActive: (discountId: number) => Promise<void>;
-  findApplicableDiscount: (studentId: number, count: number) => Promise<Discount | null>;
+  getPaymentQuote: (studentId: number, count: number) => Promise<PaymentQuote | null>;
 
   // Tax settings
   getTaxSettings: () => Promise<TaxSettings>;
@@ -231,8 +309,16 @@ export interface ElectronAPI {
   getBalanceTotals: (asOf: string) => Promise<BalanceTotals>;
   getBalanceHistory: (startDate: string, endDate: string) => Promise<BalanceHistoryEntry[]>;
 
+  // Changes to payments
+  editPayment: (id: number, changes: PaymentEdit) => Promise<void>;
+  deletePayment: (id: number) => Promise<void>;
+  addCorrection: (correction: CorrectionInput) => Promise<{ id: number }>;
+  /** Of one payment, or of all of them; newest first. */
+  getPaymentChanges: (id?: number) => Promise<PaymentChange[]>;
+
   // Lessons
   getLessons: (startDate: string, endDate: string) => Promise<Lesson[]>;
+  getPriceDetails: (id: number) => Promise<PriceDetails | null>;
   addLesson: (data: AddLessonData) => Promise<{ id: number }>;
   updateLesson: (id: number, updates: UpdateLessonData) => Promise<void>;
   toggleLessonPayment: (id: number) => Promise<void>;
@@ -401,6 +487,7 @@ export interface AppState {
     priceKopiyky?: number | null,
     isTaxExempt?: boolean,
     discount?: DiscountInput | null,
+    payment?: StartingPayment | null,
   ) => Promise<Student>;
   deleteStudent: (studentId: number, refundAdvance: boolean) => Promise<void>;
   updateBalance: (studentId: number, amount: number) => Promise<number>;

@@ -25,6 +25,7 @@ import type {
   BalanceTotals,
 } from '@/types';
 import { monthsWordUA, lessonsWordUA } from '@shared/plural';
+import PaymentsHistory from './PaymentsHistory';
 
 // # Bar chart
 function MiniBarChart({ data }: { data: EarningsByDay[] }) {
@@ -87,56 +88,6 @@ function StatCard({
           {change.text} vs попередній
         </div>
       )}
-    </div>
-  );
-}
-
-// # Balance history
-function BalanceHistory({ entries }: { entries: BalanceHistoryEntry[] }) {
-  const totalLessons = entries.reduce((sum, e) => sum + e.lessons, 0);
-  const totalAmount = entries.reduce((sum, e) => sum + (e.amount ?? 0), 0);
-
-  return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5">
-      <div className="flex items-baseline justify-between mb-4">
-        <h2 className="text-sm font-semibold text-gray-600">Історія оплат</h2>
-        {entries.length > 0 && (
-          <span className="text-xs text-gray-400">
-            {totalLessons} {lessonsWordUA(Math.abs(totalLessons))} на {formatUAH(totalAmount)}
-          </span>
-        )}
-      </div>
-      <div className="max-h-80 overflow-y-auto divide-y divide-gray-50">
-        {entries.map((e) => {
-          const isPayment = e.lessons > 0;
-          return (
-            <div key={e.id} className="flex items-center gap-3 py-2 text-sm">
-              <div className="w-28 text-xs text-gray-400 flex-shrink-0">
-                {new Date(e.created_at).toLocaleString('uk-UA', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </div>
-              <div className="flex-1 min-w-0 font-medium text-gray-800 truncate">
-                {e.student_name}
-              </div>
-              <div className={`w-28 text-right ${isPayment ? 'text-gray-600' : 'text-red-500'}`}>
-                {isPayment ? '+' : '−'}
-                {Math.abs(e.lessons)} {lessonsWordUA(Math.abs(e.lessons))}
-              </div>
-              <div className="w-28 text-right font-semibold text-gray-700">
-                {e.amount != null ? (
-                  formatUAH(e.amount)
-                ) : (
-                  <span className="text-xs font-normal text-gray-400">без ціни</span>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -602,8 +553,11 @@ function FinanceView() {
     taxSettings?.esv_type === 'fixed' &&
     taxSettings.esv_fixed > 0;
 
-  // The two views differ by the advances that moved in or out of the period
-  const basisGap = (cash?.total ?? 0) - (stats?.total ?? 0);
+  // The two views differ by the advances that moved in or out of the period and by
+  // money that has no lessons behind it
+  const corrections = cash?.corrections ?? 0;
+  const excluded = cash?.excluded ?? 0;
+  const basisGap = (cash?.total ?? 0) - corrections - (stats?.total ?? 0);
   const showAdvance = isCash && openTotals.advance > 0;
   const showDebt = isCash && openTotals.debt > 0;
   const cardCount = 1 + (hasTax ? 2 : 0) + 1 + (showAdvance ? 1 : 0) + (showDebt ? 1 : 0);
@@ -751,6 +705,14 @@ function FinanceView() {
               </div>
             )}
 
+            {/* Money the lessons do not explain */}
+            {(corrections !== 0 || excluded !== 0) && (
+              <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-gray-500 text-sm">
+                ℹ️ {corrections !== 0 && `Коригування доходу в касі: ${formatUAH(corrections)}. `}
+                {excluded !== 0 && `Оплати, які не враховано в доходах: ${formatUAH(excluded)}.`}
+              </div>
+            )}
+
             {/* Income excluded from the tax base */}
             {hasTax && exemptCash !== 0 && (
               <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-gray-500 text-sm">
@@ -805,7 +767,7 @@ function FinanceView() {
                           {formatUAH(s.total)}
                         </div>
                         <div className="text-xs text-gray-400 w-16 text-right">
-                          {s.count} {lessonsWordUA(Math.abs(s.count))}
+                          {s.count !== 0 && `${s.count} ${lessonsWordUA(Math.abs(s.count))}`}
                         </div>
                       </div>
                     );
@@ -814,15 +776,7 @@ function FinanceView() {
               </div>
             )}
 
-            {/* Balance history — who paid, for how many lessons, for how much */}
-            {history.length > 0 && <BalanceHistory entries={history} />}
-
-            {gross === 0 && !noPrice && history.length === 0 && (
-              <div className="text-center py-12 text-gray-400">
-                <div className="text-4xl mb-3">📊</div>
-                <div className="font-medium">Немає даних за цей період</div>
-              </div>
-            )}
+            <PaymentsHistory entries={history} />
 
             <IncomeSimulator />
           </>

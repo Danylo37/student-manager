@@ -1680,12 +1680,14 @@ function getPriceDetails(lessonId) {
   const record = held
     ? getStudentPriceRecordAt(lesson.student_id, lesson.datetime)
     : getStudentCurrentPrice(lesson.student_id);
-  const since = record?.price === price ? record.valid_from : null;
+  const from = record?.price === price ? new Date(`${record.valid_from.replace(' ', 'T')}Z`) : null;
+  // The first price also covers the lessons from before it was set
+  const covers = from && (!held || from <= new Date(lesson.datetime));
   return {
     price,
     state: held ? (lesson.is_paid ? 'handPaid' : 'debt') : 'ahead',
     payment: null,
-    priceSince: since && new Date(`${since.replace(' ', 'T')}Z`).toISOString(),
+    priceSince: covers ? from.toISOString() : null,
   };
 }
 
