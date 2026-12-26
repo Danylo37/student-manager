@@ -205,10 +205,18 @@ const TYPES = {
     guard: (p) => {
       const lesson = db.getLessonById(p.lessonId);
       if (!lesson) return REASON.lessonNotFound;
-      if (lesson.is_completed) return REASON.alreadyCompleted;
+      // Rescheduled, it would lose its price and nobody is left to take it again
+      if (
+        lesson.is_completed &&
+        !lesson.is_trial &&
+        lesson.student_id == null &&
+        !actions.isLessonOver(p.datetime, false)
+      ) {
+        return REASON.studentDeleted;
+      }
       return slotTaken(p.datetime, !!lesson.is_trial, p.lessonId) ? REASON.slotTaken : null;
     },
-    run: (p) => actions.updateLesson(p.lessonId, { datetime: p.datetime }),
+    run: (p) => actions.moveLesson(p.lessonId, p.datetime),
   },
 
   'lesson.complete': {

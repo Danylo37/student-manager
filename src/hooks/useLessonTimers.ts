@@ -1,87 +1,52 @@
 import { useEffect, useRef } from 'react';
 import useAppStore from '@/store/appStore';
 import { lessonDurationMinutes } from '@shared/constants';
-import type { Lesson } from '@/types';
+
+const END_MARGIN_MS = 1000;
+/** Longer delays overflow setTimeout and fire at once. */
+const MAX_DELAY_MS = 2 ** 31 - 1;
 
 /**
- * Hook that creates timers for each lesson
- * When lesson should complete, automatically updates its status
+ * Asks main to settle the lessons whenever one on screen ends. Main takes what
+ * the phone sent first, so the lesson may turn out moved or deleted instead.
  */
-function useLessonTimers(): null {
+function useLessonTimers(): void {
   const lessons = useAppStore((state) => state.lessons);
-  const updateLesson = useAppStore((state) => state.updateLesson);
-  const loadStudents = useAppStore((state) => state.loadStudents);
+  const syncLessons = useAppStore((state) => state.syncLessons);
 
-  // Store all active timers
-  const timersRef = useRef<Map<number, NodeJS.Timeout>>(new Map());
-
-  // Function to update the lesson
-  const completeLessonAutomatically = async (lesson: Lesson): Promise<void> => {
-    try {
-      // Update lesson in DB
-      await updateLesson(lesson.id, { is_completed: 1 });
-
-      // Update student balances
-      await loadStudents();
-    } catch (error) {
-      console.error('Error automatically completing lesson:', error);
-    }
-  };
-
-  // Create timer for a single lesson
-  const createTimer = (lesson: Lesson): void => {
-    // If lesson is already completed, skip
-    if (lesson.is_completed) {
-      return;
-    }
-
-    const lessonStart = new Date(lesson.datetime);
-    const lessonEnd = new Date(
-      lessonStart.getTime() + lessonDurationMinutes(lesson.is_trial) * 60 * 1000,
-    );
-    const now = new Date();
-
-    // If lesson should have already completed, complete it immediately
-    if (now >= lessonEnd) {
-      void completeLessonAutomatically(lesson);
-      return;
-    }
-
-    // Time until lesson completion
-    const timeUntilEnd = lessonEnd.getTime() - now.getTime();
-
-    // Create timer
-    const timerId = setTimeout(() => {
-      void completeLessonAutomatically(lesson);
-      timersRef.current.delete(lesson.id); // Remove from timer list
-    }, timeUntilEnd);
-
-    // Save timer
-    timersRef.current.set(lesson.id, timerId);
-  };
-
-  // Clear all timers
-  const clearAllTimers = (): void => {
-    timersRef.current.forEach((timerId) => clearTimeout(timerId));
-    timersRef.current.clear();
-  };
+  // Overdue lessons already asked about: each reload runs the effect again, so
+  // one that main leaves as it is would otherwise be asked about forever.
+  const askedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    // Clear old timers
-    clearAllTimers();
-
-    // Create timers for all uncompleted lessons
-    lessons.forEach((lesson) => {
-      createTimer(lesson);
-    });
-
-    // Clear all timers on unmount
-    return () => {
-      clearAllTimers();
+    const settle = () => {
+      syncLessons().catch((error) => console.error('Error settling lessons:', error));
     };
-  }, [lessons]); // Recreate timers when lesson list changes
 
-  return null; // This hook doesn't render anything
+    const now = Date.now();
+    let nextEnd = Infinity;
+    let overdue = false;
+
+    for (const lesson of lessons) {
+      if (lesson.is_completed) continue;
+      const end =
+        new Date(lesson.datetime).getTime() + lessonDurationMinutes(lesson.is_trial) * 60 * 1000;
+      if (end > now) {
+        nextEnd = Math.min(nextEnd, end);
+        continue;
+      }
+      const key = `${lesson.id}:${lesson.datetime}`;
+      if (askedRef.current.has(key)) continue;
+      askedRef.current.add(key);
+      overdue = true;
+    }
+
+    if (overdue) settle();
+    if (nextEnd === Infinity) return;
+
+    const timer = setTimeout(settle, Math.min(nextEnd - now + END_MARGIN_MS, MAX_DELAY_MS));
+    return () => clearTimeout(timer);
+  }, [lessons, syncLessons]);
 }
 
 export default useLessonTimers;

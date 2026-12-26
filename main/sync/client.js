@@ -21,6 +21,7 @@ const AFTER_MUTATION_MS = 2_000;
 const FOCUS_MIN_GAP_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const RETRY_BASE_MS = 5_000;
+const PULL_FIRST_MS = 5_000;
 
 const KEY = {
   url: 'worker_url',
@@ -312,6 +313,16 @@ function sync() {
   return running.then(getStatus);
 }
 
+/**
+ * What the phone did goes in before the desktop marks lessons held on its own,
+ * or a lesson moved in the morning would be held and charged at its old time.
+ * Offline the caller goes on after a few seconds; the intents apply later.
+ */
+function pullFirst() {
+  if (!db.getSyncState(KEY.url) || !getSettings().hasSecret) return Promise.resolve();
+  return Promise.race([sync(), new Promise((resolve) => setTimeout(resolve, PULL_FIRST_MS))]);
+}
+
 /** Growing pause after a failure; beyond a minute the regular tick takes over. */
 function scheduleRetry() {
   const delay = RETRY_BASE_MS * 2 ** (failures - 1);
@@ -348,4 +359,14 @@ function start() {
   void sync();
 }
 
-module.exports = { start, sync, markDirty, getStatus, getSettings, pair, disable, takeChanges };
+module.exports = {
+  start,
+  sync,
+  pullFirst,
+  markDirty,
+  getStatus,
+  getSettings,
+  pair,
+  disable,
+  takeChanges,
+};

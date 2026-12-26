@@ -1,3 +1,4 @@
+import { shouldBeCompleted } from '@shared/lessonStatus';
 import type { Intent, Snapshot, SnapshotLesson, SnapshotStudent } from '@shared/types';
 
 // What the screens draw: the snapshot with every pending intent laid over it,
@@ -61,6 +62,11 @@ export function overlay(snapshot: Snapshot, intents: Intent[]): View {
           if (l) {
             l.datetime = intent.payload.datetime;
             l.pending = 'move';
+            // A held lesson moved ahead is scheduled again, like on the desktop.
+            if (l.isCompleted && !shouldBeCompleted(l.datetime, l.isTrial)) {
+              l.isCompleted = false;
+              l.isPaid = false;
+            }
           }
           break;
         }

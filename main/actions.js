@@ -1,4 +1,5 @@
 const db = require('./database');
+const { LESSON_DURATION_MINUTES, TRIAL_LESSON_DURATION_MINUTES } = require('./constants');
 const { Rejection, REASON } = require('./rejection');
 
 // Every mutation the app makes goes through here, whether it comes from the
@@ -25,6 +26,11 @@ const UTC_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 /** A moment written as a UTC ISO string, the only form the app stores. */
 function isUtcIso(value) {
   return typeof value === 'string' && UTC_ISO.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+function isLessonOver(datetime, isTrial) {
+  const minutes = isTrial ? TRIAL_LESSON_DURATION_MINUTES : LESSON_DURATION_MINUTES;
+  return Date.parse(datetime) + minutes * 60_000 < Date.now();
 }
 
 /**
@@ -173,6 +179,19 @@ function updateLesson(lessonId, updates) {
   return transaction(() => db.updateLesson(lessonId, updates));
 }
 
+/**
+ * A new time for a lesson, held or not. A held one whose new time is not over
+ * yet goes back to scheduled, and the slot it took goes back to its payment.
+ */
+function moveLesson(lessonId, datetime) {
+  return transaction(() => {
+    const lesson = db.getLessonById(lessonId);
+    const updates = { datetime };
+    if (lesson.is_completed && !isLessonOver(datetime, lesson.is_trial)) updates.is_completed = 0;
+    return db.updateLesson(lessonId, updates);
+  });
+}
+
 function deleteLesson(lessonId) {
   return transaction(() => db.deleteLesson(lessonId));
 }
@@ -196,12 +215,14 @@ module.exports = {
   init,
   transaction,
   isUtcIso,
+  isLessonOver,
   addStudent,
   deleteStudent,
   payForLessons,
   adjustBalance,
   addLesson,
   updateLesson,
+  moveLesson,
   deleteLesson,
   toggleLessonPayment,
 };

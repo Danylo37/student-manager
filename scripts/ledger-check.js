@@ -852,10 +852,10 @@ async function checkIntents(tree) {
       'Урок уже проведено',
     ],
     [
-      'перенос проведённого',
+      'перенос на будущее проведённого урока удалённого ученика',
       'lesson.move',
-      { lessonId: done, datetime: at(9) },
-      'Урок уже проведено',
+      { lessonId: ghostLesson, datetime: at(9) },
+      'Учня видалено',
     ],
     ['урок уже оплачен', 'lesson.togglePayment', { lessonId: done }, 'Урок уже оплачено'],
     [
@@ -1051,6 +1051,51 @@ async function checkIntents(tree) {
   return pairs;
 }
 
+/** A lesson the desktop held on its own can still be moved from the phone. */
+async function checkMoveHeld(tree) {
+  const t = viaIntents(tree);
+  const ago = (hours) => new Date(Date.now() - hours * 3600e3).toISOString();
+  const row = (id) => tree.raw.prepare('SELECT * FROM lessons WHERE id = ?').get(id);
+  const balance = (id) => tree.raw.prepare('SELECT balance FROM students WHERE id = ?').get(id);
+
+  const s = await t.addStudent('Перенос', 2, PRICE);
+  const lesson = await t.addLesson(s, ago(3));
+  tree.db.syncCompletedLessons();
+  const held = row(lesson);
+
+  await t.move(lesson, ago(30));
+  const past = row(lesson);
+  const balancePast = balance(s).balance;
+
+  await t.move(lesson, at(0));
+  const ahead = row(lesson);
+  const advance = tree.db.getStudentAdvance(s);
+
+  const trial = await t.addLesson(undefined, ago(5), { isTrial: true, studentName: 'Проба' });
+  tree.db.syncCompletedLessons();
+  await t.move(trial, at(3));
+
+  return [
+    ['урок проведён сам и оплачен', held.is_completed === 1 && held.is_paid === 1],
+    [
+      'на другое прошедшее время: проведён, цена и баланс те же',
+      past.is_completed === 1 &&
+        past.price === held.price &&
+        past.payment_bundle_id === held.payment_bundle_id &&
+        balancePast === 1,
+    ],
+    [
+      'на будущее: запланирован, урок вернулся в оплату',
+      ahead.is_completed === 0 &&
+        ahead.price === null &&
+        balance(s).balance === 2 &&
+        advance.lessons === 2 &&
+        advance.amount === 2 * PRICE,
+    ],
+    ['пробный на будущее: запланирован', row(trial).is_completed === 0],
+  ];
+}
+
 async function checkRollback(tree) {
   const t = viaHandlers(tree);
   const s = await t.addStudent('Відкат', 0, PRICE);
@@ -1100,6 +1145,7 @@ async function main() {
     ['сбой посреди pay-for-lessons (recordBalanceChange бросает)', checkRollback],
     ['намерение с createdAt в прошлом: paid_at попадает в тот период', checkPastPaidAt],
     ['повторное применение и отказы намерений: база не меняется', checkIntents],
+    ['перенос проведённого урока с телефона', checkMoveHeld],
   ];
   for (const [title, check] of checks) {
     console.log(`\n${title}`);

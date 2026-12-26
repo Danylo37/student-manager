@@ -68,11 +68,10 @@ export default function LessonSheet({ data, now }: { data: Data; now: Date }) {
               Щоб позначити оплаченим, спочатку вкажіть ціну уроку на ПК
             </div>
           )}
-          {!lesson.isCompleted &&
-            action('Перенести', () => {
-              close();
-              push({ name: 'moveLesson', lessonId: lesson.id });
-            })}
+          {action('Перенести', () => {
+            close();
+            push({ name: 'moveLesson', lessonId: lesson.id });
+          })}
           {action(
             'Видалити урок',
             () =>

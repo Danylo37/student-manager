@@ -59,8 +59,6 @@ app.whenReady().then(() => {
   try {
     const connection = db.initDatabase();
     actions.init(connection);
-    db.syncCompletedLessons();
-    db.autoCreateLessonsForAllStudents();
   } catch (error) {
     logger.error('Startup initialization failed', { error: error.message });
     const { dialog } = require('electron');
@@ -98,7 +96,7 @@ function registerIpcHandlers() {
   const handle = (channel, fn) => {
     ipcMain.handle(channel, async (...args) => {
       try {
-        const result = fn(...args);
+        const result = await fn(...args);
         if (!READ_ONLY.test(channel)) sync.markDirty();
         return result;
       } catch (e) {
@@ -192,7 +190,8 @@ function registerIpcHandlers() {
   handle('db:auto-create-lessons', (_, studentId) => db.autoCreateLessons(studentId));
 
   // # Sync
-  handle('db:sync-lessons', () => {
+  handle('db:sync-lessons', async () => {
+    await sync.pullFirst();
     const completed = db.syncCompletedLessons();
     // Top up the two-week schedule too, otherwise it only grows on app start
     db.autoCreateLessonsForAllStudents();
