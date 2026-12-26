@@ -41,6 +41,26 @@ export async function sendMessage(
   await call(env, 'sendMessage', { chat_id: chatId, text, ...extra });
 }
 
+/** Silent: a scheduled copy is not worth a notification. */
+export async function sendDocument(
+  env: Env,
+  chatId: number,
+  name: string,
+  content: ArrayBuffer,
+  caption: string,
+): Promise<void> {
+  const form = new FormData();
+  form.set('chat_id', String(chatId));
+  form.set('caption', caption);
+  form.set('disable_notification', 'true');
+  form.set('document', new File([content], name, { type: 'application/octet-stream' }));
+  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) throw new Error(`sendDocument failed: HTTP ${response.status}`);
+}
+
 let botUsername: string | null = null;
 
 /** The bot's own username for invite links; asked once per isolate. */

@@ -1,7 +1,7 @@
 import type { Env } from './env';
 import { requireDevice, requireTelegramUser, sha256Hex, type TelegramUser } from './auth';
 import { HttpError, isRecord, json, readJson, throttle } from './http';
-import { handleWebhook, sendMessage } from './telegram';
+import { handleWebhook, sendDocument, sendMessage } from './telegram';
 import * as db from './db';
 import type { Ack } from './db';
 
@@ -10,6 +10,9 @@ const PULL_LIMIT_MAX = 500;
 const FAILED_VISIBLE_MS = 48 * 60 * 60 * 1000;
 const DECIDED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const INTENT_ID = /^[A-Za-z0-9-]{8,64}$/;
+const BACKUP_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Telegram takes documents up to 50 MB from a bot. */
+const BACKUP_MAX_BYTES = 45 * 1024 * 1024;
 const PAIR_CODE = /^\d{6}$/;
 const ACK_STATUSES = new Set<Ack['status']>(['applied', 'failed']);
 
@@ -117,6 +120,36 @@ async function ackIntents(
   return json({ acked: changed.length });
 }
 
+/** Passes a copy of the desktop's database to the owner's chat; nothing of it is stored here. */
+async function forwardBackup(
+  request: Request,
+  url: URL,
+  env: Env,
+  accountId: number,
+): Promise<Response> {
+  const date = url.searchParams.get('date') ?? '';
+  if (!BACKUP_DATE.test(date)) throw new HttpError(400, 'invalid date');
+  const content = await request.arrayBuffer();
+  if (content.byteLength === 0) throw new HttpError(400, 'empty backup');
+  if (content.byteLength > BACKUP_MAX_BYTES) throw new HttpError(413, 'Backup too large');
+  const owner = await db.ownerId(env.DB, accountId);
+  if (owner == null) throw new HttpError(409, 'No owner');
+  const day = date.split('-').reverse().join('.');
+  try {
+    await sendDocument(
+      env,
+      owner,
+      `student-manager-${date}.db`,
+      content,
+      `Резервна копія за ${day}. Щоб відновити: збережіть файл на комп’ютері та відкрийте «Резервні копії» → «Відновити з файлу».`,
+    );
+  } catch (error) {
+    console.error('backup not sent', { accountId, error: (error as Error).message });
+    throw new HttpError(502, 'Telegram не прийняв файл');
+  }
+  return json({ sent: true });
+}
+
 // # MINI APP
 
 const UNPAIRED = { snapshot: null, intents: [], deviceSeenAt: null, paired: false };
@@ -181,6 +214,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return pullIntents(url, env, await requireDevice(request, env));
     case 'POST /device/intents/ack':
       return ackIntents(request, env, ctx, await requireDevice(request, env));
+    case 'POST /device/backup': {
+      const accountId = await requireDevice(request, env);
+      await throttle(env.INTENT_RATE_LIMIT, `backup:${accountId}`);
+      return forwardBackup(request, url, env, accountId);
+    }
     case 'GET /app/snapshot': {
       const user = await requireTelegramUser(request, env);
       return appSnapshot(env, (await db.memberOf(env.DB, user.id))?.account_id ?? null);

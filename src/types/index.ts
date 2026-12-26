@@ -264,6 +264,16 @@ export interface ElectronAPI {
   onSyncChanged: (callback: (event: { decided: number }) => void) => () => void;
   onSyncStatus: (callback: (status: SyncStatus) => void) => () => void;
 
+  // Backups
+  getBackupState: () => Promise<BackupState>;
+  /** Sends a copy right away when one is due under the new schedule. */
+  setBackupFrequency: (frequency: BackupFrequency) => Promise<BackupState>;
+  sendBackup: () => Promise<BackupState>;
+  /** False when the dialog was closed. */
+  saveBackupAs: () => Promise<boolean>;
+  /** A local copy by name, or null to pick a file; the window reloads once restored. */
+  restoreBackup: (name: string | null) => Promise<boolean>;
+
   // Updates
   getReleaseNotes: () => Promise<ReleaseNotes | null>;
 }
@@ -271,6 +281,23 @@ export interface ElectronAPI {
 export interface ReleaseNotes {
   version: string;
   notes: string;
+}
+
+export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly' | 'quarterly';
+
+export interface LocalBackup {
+  name: string;
+  kind: 'daily' | 'update' | 'restore';
+  createdAt: string;
+}
+
+export interface BackupState {
+  frequency: BackupFrequency;
+  /** Without a connected phone there is no chat to send to. */
+  paired: boolean;
+  sentAt: string | null;
+  error: string | null;
+  copies: LocalBackup[];
 }
 
 export interface SyncSettings {
@@ -327,6 +354,7 @@ export interface ModalState {
   discounts: boolean;
   syncSettings: boolean;
   syncHistory: boolean;
+  backups: boolean;
 }
 
 export type ModalName = keyof ModalState;

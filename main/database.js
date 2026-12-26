@@ -10,11 +10,23 @@ let db = null;
 
 // # INIT & MIGRATION
 
-function initDatabase() {
+const databasePath = () => path.join(app.getPath('userData'), 'students.db');
+
+const connection = () => db;
+
+function close() {
+  if (db?.open) db.close();
+}
+
+/**
+ * @param {(connection: object) => void} [beforeSchema] - called with an existing
+ *   database before anything in it is changed, so it can be copied
+ */
+function initDatabase(beforeSchema) {
   logger.info('Initializing database');
 
   const userDataPath = app.getPath('userData');
-  const dbPath = path.join(userDataPath, 'students.db');
+  const dbPath = databasePath();
 
   if (!fs.existsSync(userDataPath)) {
     fs.mkdirSync(userDataPath, { recursive: true });
@@ -31,10 +43,14 @@ function initDatabase() {
     throw new Error(`Schema file not found: ${schemaPath}`);
   }
 
+  const existed = fs.existsSync(dbPath);
+
   try {
     db = new Database(dbPath);
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
+
+    if (existed) beforeSchema?.(db);
 
     const schema = fs.readFileSync(schemaPath, 'utf8');
     db.exec(schema);
@@ -1721,6 +1737,10 @@ function getSyncState(key) {
   return db.prepare('SELECT value FROM sync_state WHERE key = ?').get(key)?.value ?? null;
 }
 
+function listSyncState() {
+  return db.prepare('SELECT key, value FROM sync_state').all();
+}
+
 /** null removes the key. */
 function setSyncState(key, value) {
   if (value == null) {
@@ -1739,6 +1759,9 @@ function setSyncState(key, value) {
 
 module.exports = {
   initDatabase,
+  databasePath,
+  connection,
+  close,
   // Students
   getStudents,
   addStudent,
@@ -1802,5 +1825,6 @@ module.exports = {
   listAppliedIntents,
   // Sync state
   getSyncState,
+  listSyncState,
   setSyncState,
 };

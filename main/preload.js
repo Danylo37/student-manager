@@ -94,6 +94,13 @@ contextBridge.exposeInMainWorld('electron', {
   onSyncChanged: (callback) => subscribe('sync:changed', callback),
   onSyncStatus: (callback) => subscribe('sync:status', callback),
 
+  // Backups
+  getBackupState: () => ipcRenderer.invoke('backup:get-state'),
+  setBackupFrequency: (frequency) => ipcRenderer.invoke('backup:set-frequency', frequency),
+  sendBackup: () => ipcRenderer.invoke('backup:send'),
+  saveBackupAs: () => ipcRenderer.invoke('backup:save-as'),
+  restoreBackup: (name) => ipcRenderer.invoke('backup:restore', name),
+
   // Updates
   getReleaseNotes: () => ipcRenderer.invoke('app:get-release-notes'),
 });

@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const db = require('./database');
 const actions = require('./actions');
+const backup = require('./backup');
 const { Rejection } = require('./rejection');
 const logger = require('./logger');
 const { initUpdater, consumeReleaseNotes } = require('./updater');
@@ -57,8 +58,7 @@ app.whenReady().then(() => {
   });
 
   try {
-    const connection = db.initDatabase();
-    actions.init(connection);
+    backup.openDatabase();
   } catch (error) {
     logger.error('Startup initialization failed', { error: error.message });
     const { dialog } = require('electron');
@@ -69,6 +69,7 @@ app.whenReady().then(() => {
   createWindow();
   initUpdater();
   sync.start();
+  backup.start();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -90,7 +91,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 // Channels that change nothing; every other one is a mutation the cloud snapshot has to follow.
-const READ_ONLY = /^(sync:|db:get-|db:find-|app:get-)/;
+const READ_ONLY = /^(sync:|backup:|db:get-|db:find-|app:get-)/;
 
 function registerIpcHandlers() {
   const handle = (channel, fn) => {
@@ -201,11 +202,32 @@ function registerIpcHandlers() {
   // # Cloud sync
   handle('sync:get-settings', () => sync.getSettings());
   handle('sync:pair', (_, code) => sync.pair(code));
-  handle('sync:disable', () => sync.disable());
+  handle('sync:disable', () => {
+    backup.setFrequency('off');
+    return sync.disable();
+  });
   handle('sync:get-status', () => sync.getStatus());
   handle('sync:now', () => sync.sync());
   handle('sync:take-changes', () => sync.takeChanges());
   handle('sync:get-history', () => intents.history(200));
+
+  // Backups
+  handle('backup:get-state', () => backup.getState());
+  handle('backup:set-frequency', async (_, value) => {
+    backup.setFrequency(value);
+    await backup.tick();
+    return backup.getState();
+  });
+  handle('backup:send', async () => {
+    await backup.send();
+    return backup.getState();
+  });
+  handle('backup:save-as', () => backup.saveAs(mainWindow));
+  handle('backup:restore', async (event, name) => {
+    const restored = await backup.restore(mainWindow, name);
+    if (restored) event.sender.reload();
+    return restored;
+  });
 
   logger.debug('IPC handlers registered');
 }

@@ -73,6 +73,14 @@ export async function ownerName(db: D1Database, accountId: number): Promise<stri
   return row?.first_name ?? null;
 }
 
+export async function ownerId(db: D1Database, accountId: number): Promise<number | null> {
+  const row = await db
+    .prepare(`SELECT tg_user_id FROM account_members WHERE account_id = ?1 AND role = 'owner'`)
+    .bind(accountId)
+    .first<{ tg_user_id: number }>();
+  return row?.tg_user_id ?? null;
+}
+
 export async function memberCount(db: D1Database, accountId: number): Promise<number> {
   const row = await db
     .prepare('SELECT COUNT(*) AS n FROM account_members WHERE account_id = ?1')

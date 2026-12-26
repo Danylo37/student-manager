@@ -20,6 +20,7 @@ const TICK_MS = 60_000;
 const AFTER_MUTATION_MS = 2_000;
 const FOCUS_MIN_GAP_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
 const RETRY_BASE_MS = 5_000;
 const PULL_FIRST_MS = 5_000;
 
@@ -146,15 +147,17 @@ function describe(error) {
   return error.message;
 }
 
+/** A Buffer goes as it is, anything else as JSON. */
 async function request(config, method, path, body) {
+  const binary = Buffer.isBuffer(body);
   const response = await fetch(config.url + path, {
     method,
     headers: {
       authorization: `Bearer ${config.secret}`,
-      ...(body ? { 'content-type': 'application/json' } : {}),
+      ...(body ? { 'content-type': binary ? 'application/octet-stream' : 'application/json' } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    body: body && !binary ? JSON.stringify(body) : body,
+    signal: AbortSignal.timeout(binary ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
   });
   let json = null;
   try {
@@ -255,6 +258,25 @@ async function pushSnapshot(config) {
     return true;
   }
   throw new Error('Хмара не прийняла знімок');
+}
+
+/** The database was replaced: whatever the cloud holds is not ours any more. */
+function forgetSnapshot() {
+  db.setSyncState(KEY.hash, null);
+  void sync();
+}
+
+// BACKUP
+
+/** @param {string} date - yyyy-MM-dd, names the file in the chat */
+async function uploadBackup(content, date) {
+  const config = readConfig();
+  if (!config) throw new Rejection('Спочатку підключіть телефон');
+  try {
+    await request(config, 'POST', `/device/backup?date=${date}`, content);
+  } catch (error) {
+    throw new Error(describe(error));
+  }
 }
 
 // # CYCLE
@@ -369,4 +391,6 @@ module.exports = {
   pair,
   disable,
   takeChanges,
+  forgetSnapshot,
+  uploadBackup,
 };

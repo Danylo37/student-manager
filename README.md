@@ -142,7 +142,7 @@ Editing a lesson: move it, rename the student, mark it paid or delete it.
 - A lesson is marked as given once its time has passed
 - Paying takes the oldest open slot, so payments and lessons stay in step
 - A refund releases the lessons it paid for without rewriting a past tax period
-- All data stays local in an SQLite database
+- Data lives in a local SQLite database, with daily backups on the computer and, if switched on, in the Telegram chat with the bot
 
 ✅ **Visual Customization**
 
@@ -279,6 +279,8 @@ npm run install:linux
 The installed AppImage is overwritten in place, nothing else to do. For a `.deb` install run `npm run dist:linux && sudo apt install ./release/*.deb` instead.
 
 The database lives outside the app (`~/.config/student-manager/students.db`, `%APPDATA%/student-manager/students.db` on Windows), so data survives every update and reinstall.
+
+Copies of it are made automatically into `backups/` next to the database: once a day, before a new app version touches it and before a restore, the last 14 of each. The database icon in the header lists them, restores one, saves a copy to a file, and sets how often the bot sends one to the owner's chat (off by default). A copy that leaves the computer carries no cloud secret.
 
 ---
 

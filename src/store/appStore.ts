@@ -41,6 +41,7 @@ const useAppStore = create<AppState>((set, get) => ({
     discounts: false,
     syncSettings: false,
     syncHistory: false,
+    backups: false,
   },
 
   selectedLesson: null,

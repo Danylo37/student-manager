@@ -8,6 +8,7 @@ import {
   Cloud,
   CloudOff,
   CloudAlert,
+  DatabaseBackup,
 } from 'lucide-react';
 import { formatDateWithMonth } from '@/utils/dateHelpers';
 import { calculateNetEarnings, getFixedTaxMonths, formatUAH, hasAnyTax } from '@/utils/financials';
@@ -136,6 +137,13 @@ function Header() {
               title={describeSyncStatus(syncStatus)}
             >
               <SyncIcon size={20} />
+            </button>
+            <button
+              onClick={() => openModal('backups')}
+              className={`p-2 rounded-lg transition-colors ${accent}`}
+              title="Резервні копії"
+            >
+              <DatabaseBackup size={20} />
             </button>
 
             {/* View toggle */}
