@@ -359,14 +359,23 @@ function restoreFrom(source) {
   logger.info('Database restored', { source: path.basename(source) });
 }
 
+function localPath(name) {
+  if (!LOCAL_NAME.test(name)) throw new Error(`not a backup: ${name}`);
+  return path.join(directory(), name);
+}
+
+function removeLocal(name) {
+  remove(localPath(name));
+  logger.info('Local backup deleted', { name });
+}
+
 /**
  * @param {string|null} name - a local copy from the list, or null to pick a file
  * @returns {Promise<boolean>} false when the dialog was closed
  */
 async function restore(window, name) {
   if (name != null) {
-    if (!LOCAL_NAME.test(name)) throw new Error(`not a backup: ${name}`);
-    restoreFrom(path.join(directory(), name));
+    restoreFrom(localPath(name));
     return true;
   }
   const { canceled, filePaths } = await dialog.showOpenDialog(window, {
@@ -389,4 +398,14 @@ function getState() {
   };
 }
 
-module.exports = { openDatabase, start, tick, getState, setFrequency, send, saveAs, restore };
+module.exports = {
+  openDatabase,
+  start,
+  tick,
+  getState,
+  setFrequency,
+  send,
+  saveAs,
+  restore,
+  removeLocal,
+};

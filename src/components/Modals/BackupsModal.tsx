@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import useAppStore from '@/store/appStore';
 import { useNotification } from '../common/NotificationProvider';
 import { formatDate, formatTime } from '@/utils/dateHelpers';
@@ -82,6 +83,18 @@ function BackupsModal() {
       if (confirmed) await window.electron.restoreBackup(copy?.name ?? null);
     });
 
+  const handleDelete = (copy: LocalBackup) =>
+    run(async () => {
+      const confirmed = await showConfirm({
+        title: 'Видалити копію?',
+        message: `Копію від ${when(copy.createdAt)} (${KIND_LABEL[copy.kind]}) буде видалено назавжди. Поточні дані не зміняться.`,
+        confirmLabel: 'Видалити',
+        cancelLabel: 'Скасувати',
+        danger: true,
+      });
+      if (confirmed) setState(await window.electron.deleteBackup(copy.name));
+    });
+
   const buttonClass =
     'px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50';
 
@@ -148,6 +161,15 @@ function BackupsModal() {
                       className="text-blue-600 hover:underline disabled:opacity-50"
                     >
                       Відновити
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(copy)}
+                      disabled={busy}
+                      title="Видалити копію"
+                      className="p-1 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-50"
+                    >
+                      <Trash2 size={16} />
                     </button>
                   </li>
                 ))}

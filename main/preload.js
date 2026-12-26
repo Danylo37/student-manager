@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld('electron', {
   setBackupFrequency: (frequency) => ipcRenderer.invoke('backup:set-frequency', frequency),
   sendBackup: () => ipcRenderer.invoke('backup:send'),
   saveBackupAs: () => ipcRenderer.invoke('backup:save-as'),
+  deleteBackup: (name) => ipcRenderer.invoke('backup:delete', name),
   restoreBackup: (name) => ipcRenderer.invoke('backup:restore', name),
 
   // Updates

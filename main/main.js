@@ -223,6 +223,10 @@ function registerIpcHandlers() {
     return backup.getState();
   });
   handle('backup:save-as', () => backup.saveAs(mainWindow));
+  handle('backup:delete', (_, name) => {
+    backup.removeLocal(name);
+    return backup.getState();
+  });
   handle('backup:restore', async (event, name) => {
     const restored = await backup.restore(mainWindow, name);
     if (restored) event.sender.reload();

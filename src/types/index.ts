@@ -271,6 +271,7 @@ export interface ElectronAPI {
   sendBackup: () => Promise<BackupState>;
   /** False when the dialog was closed. */
   saveBackupAs: () => Promise<boolean>;
+  deleteBackup: (name: string) => Promise<BackupState>;
   /** A local copy by name, or null to pick a file; the window reloads once restored. */
   restoreBackup: (name: string | null) => Promise<boolean>;
 
