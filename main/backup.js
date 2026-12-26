@@ -2,7 +2,7 @@ const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
-const { addDays, addMonths, format, startOfDay } = require('date-fns');
+const { addDays, addMonths, addSeconds, format, startOfDay } = require('date-fns');
 const { app, dialog } = require('electron');
 const actions = require('./actions');
 const db = require('./database');
@@ -47,9 +47,13 @@ function writeCopy(connection, file) {
   fs.renameSync(partial, file);
 }
 
+/** A second one within the same second must not replace the first. */
 function localName(kind) {
   const suffix = kind === 'daily' ? '' : `-before-${kind}`;
-  return `students-${format(new Date(), 'yyyy-MM-dd_HH-mm-ss')}${suffix}.db`;
+  for (let at = new Date(); ; at = addSeconds(at, 1)) {
+    const name = `students-${format(at, 'yyyy-MM-dd_HH-mm-ss')}${suffix}.db`;
+    if (!fs.existsSync(path.join(directory(), name))) return name;
+  }
 }
 
 /** Local copies, newest first: the name starts with the time it was made. */
@@ -112,8 +116,8 @@ function beforeSchema(connection) {
   }
 }
 
-function openDatabase() {
-  actions.init(db.initDatabase(beforeSchema));
+function openDatabase({ copyFirst = true } = {}) {
+  actions.init(db.initDatabase(copyFirst ? beforeSchema : undefined));
   db.setSyncState(KEY.version, app.getVersion());
 }
 
@@ -275,6 +279,44 @@ function keepSettings(file) {
   }
 }
 
+/** What the tutor would lose with the file: every table but the settings of the sync. */
+function contentHash(file) {
+  const copy = new Database(file, { fileMustExist: true });
+  try {
+    const hash = createHash('sha256');
+    const tables = copy
+      .prepare(
+        `SELECT name FROM sqlite_master
+         WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'sync_state' ORDER BY name`,
+      )
+      .pluck()
+      .all();
+    for (const table of tables) {
+      hash.update(table);
+      for (const row of copy.prepare(`SELECT * FROM "${table}"`).iterate()) {
+        hash.update(JSON.stringify(row));
+      }
+    }
+    return hash.digest('hex');
+  } finally {
+    copy.close();
+  }
+}
+
+/** Restoring several times in a row must not fill the list with the same data. */
+function dropRepeated(file) {
+  try {
+    const own = path.basename(file);
+    const hash = contentHash(file);
+    const repeated = listLocal().some(
+      ({ name }) => name !== own && contentHash(path.join(directory(), name)) === hash,
+    );
+    if (repeated) remove(file);
+  } catch (error) {
+    logger.warn('Copies were not compared', { error: error.message });
+  }
+}
+
 function moveDatabase(from, to) {
   for (const suffix of ['', '-wal', '-shm']) {
     if (fs.existsSync(from + suffix)) fs.renameSync(from + suffix, to + suffix);
@@ -296,20 +338,22 @@ function restoreFrom(source) {
     try {
       moveDatabase(current, previous);
       fs.renameSync(incoming, current);
-      openDatabase();
+      // The copy it came from is still there, another one would only repeat it
+      openDatabase({ copyFirst: false });
     } catch (error) {
       db.close();
       if (fs.existsSync(previous)) {
         for (const suffix of ['', '-wal', '-shm']) remove(current + suffix);
         moveDatabase(previous, current);
       }
-      openDatabase();
+      openDatabase({ copyFirst: false });
       throw error;
     }
   } finally {
     remove(incoming);
   }
   prune('restore');
+  dropRepeated(previous);
   // The cloud still holds the replaced data, so the next cycle has to push.
   sync.forgetSnapshot();
   logger.info('Database restored', { source: path.basename(source) });
