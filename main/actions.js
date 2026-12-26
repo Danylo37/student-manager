@@ -50,18 +50,18 @@ function toLedgerTime(paidAt) {
 
 /**
  * A new student, with the lessons they have already paid for recorded as the
- * payment they are: money received the day the student appeared, priced like
- * any other payment (a package when the count matches one, else price × lessons;
- * a price of 0 for lessons paid before the ledger existed keeps the cash
- * untouched), so it lands in the cash and the tax base of that day. The tax
- * flag and the package are written first: the payment snapshots the one and is
- * priced by the other.
+ * payment they are: money received on paidAt, or the day the student appeared,
+ * priced like any other payment (a package when the count matches one, else
+ * price × lessons), so it lands in the cash and the tax base of that day.
+ * isExcluded keeps it out of both, for money received before the app was used.
+ * The tax flag and the package are written first: the payment snapshots the one
+ * and is priced by the other.
  * @param {number} balance - lessons already paid for, never negative
  * @param {{isTaxExempt?: boolean, discount?: {lessonsCount: number,
- *   totalPriceKopiyky: number}|null, paidAt?: string|null}} [options]
+ *   totalPriceKopiyky: number}|null, paidAt?: string|null, isExcluded?: boolean}} [options]
  */
 function addStudent(name, balance, priceKopiyky = null, options = {}) {
-  const { isTaxExempt = false, discount = null, paidAt = null } = options;
+  const { isTaxExempt = false, discount = null, paidAt = null, isExcluded = false } = options;
   if (!Number.isInteger(balance) || balance < 0) {
     throw new Error(`starting balance must be a whole number of lessons, got ${balance}`);
   }
@@ -83,7 +83,7 @@ function addStudent(name, balance, priceKopiyky = null, options = {}) {
       // Money with no price behind it cannot be put in the ledger: the student is
       // refused as a whole rather than created with a balance nobody paid for.
       if (priceKopiyky == null) throw new Rejection(REASON.noPrice);
-      payForLessons(id, balance, null, paidAt);
+      payForLessons(id, balance, null, paidAt, isExcluded);
     }
     return { id, name, balance };
   });
@@ -107,24 +107,34 @@ function deleteStudent(studentId, refundAdvance = false) {
 
 /**
  * Explicit payment for N lessons, with a known total when a discount applies,
- * otherwise priced from the discount table or the current price.
+ * otherwise priced by db.quotePayment: a package, or old debts at the price of
+ * their date and the rest at the current one.
  * @returns {{lessons: number, amount: number}} the lessons paid for and what they cost
  */
-function payForLessons(studentId, lessons, totalPriceKopiyky = null, paidAt = null) {
+function payForLessons(
+  studentId,
+  lessons,
+  totalPriceKopiyky = null,
+  paidAt = null,
+  isExcluded = false,
+) {
   return transaction(() => {
-    db.updateStudentBalance(studentId, lessons);
-    const bundle = db.createPaymentBundle(
-      studentId,
-      lessons,
-      totalPriceKopiyky,
-      toLedgerTime(paidAt),
-    );
     // Money with no price behind it cannot be put in the ledger, so it is refused
     // outright rather than marked paid on the quiet.
-    if (!bundle) throw new Rejection(REASON.noPrice);
-    db.recordBalanceChange(studentId, lessons, bundle.total);
-    db.markOldestUnpaidLessonsAsPaid(studentId, lessons);
-    return { lessons, amount: bundle.total };
+    const quote = db.quotePayment(studentId, lessons, totalPriceKopiyky);
+    if (!quote) throw new Rejection(REASON.noPrice);
+    const bundleIds = quote.parts.map((part) => {
+      const bundleId = db.createPaymentBundle(studentId, part.lessons, part.total, {
+        paidAt: toLedgerTime(paidAt),
+        isExcluded,
+        regularPrice: part.regularPrice,
+      });
+      db.attachLessons(bundleId, part.lessonIds);
+      return bundleId;
+    });
+    db.updateStudentBalance(studentId, lessons);
+    db.recordBalanceChange(studentId, lessons, quote.total, bundleIds);
+    return { lessons, amount: quote.total };
   });
 }
 
@@ -132,7 +142,7 @@ function payForLessons(studentId, lessons, totalPriceKopiyky = null, paidAt = nu
  * Lessons added to or taken off a balance by hand. Both directions hit the
  * cash ledger: a negative change is money given back or a payment entered by
  * mistake, and either way the period must show it, in the tax base of the payment
- * it undoes (one refund row per base touched).
+ * it undoes (one refund row per payment touched).
  *
  * Taking lessons off gives back what the ledger holds, open slots first and
  * then lessons already worked off, newest payment first; what those slots cost
@@ -145,15 +155,9 @@ function payForLessons(studentId, lessons, totalPriceKopiyky = null, paidAt = nu
  *   the money that moved with them
  */
 function adjustBalance(studentId, lessons, paidAt = null) {
-  return transaction(() => {
-    if (lessons > 0) {
-      db.updateStudentBalance(studentId, lessons);
-      const bundle = db.createPaymentBundle(studentId, lessons, null, toLedgerTime(paidAt));
-      if (!bundle) throw new Rejection(REASON.noPrice);
-      db.recordBalanceChange(studentId, lessons, bundle.total);
-      return { lessons, amount: bundle.total };
-    }
+  if (lessons > 0) return payForLessons(studentId, lessons, null, paidAt);
 
+  return transaction(() => {
     const requested = -lessons;
     const hand = db.countHandPrepaidLessons(studentId);
     const refunded = db.cancelPrepaidLessons(studentId, requested);
@@ -161,11 +165,105 @@ function adjustBalance(studentId, lessons, paidAt = null) {
     if (removed === 0) throw new Rejection(REASON.nothingToRefund);
 
     db.updateStudentBalance(studentId, -removed);
-    for (const r of refunded.refunds) {
-      db.createPaymentBundle(studentId, -r.lessons, r.amount, toLedgerTime(paidAt), r.isTaxExempt);
-    }
-    db.recordBalanceChange(studentId, -removed, refunded.lessons > 0 ? -refunded.amount : null);
+    const bundleIds = refunded.refunds.map(({ lessons: count, amount, ...origin }) =>
+      db.createPaymentBundle(studentId, -count, -amount, {
+        ...origin,
+        paidAt: toLedgerTime(paidAt),
+      }),
+    );
+    const amount = refunded.lessons > 0 ? -refunded.amount : null;
+    db.recordBalanceChange(studentId, -removed, amount, bundleIds);
     return { lessons: removed, amount: refunded.amount };
+  });
+}
+
+// CHANGES TO PAYMENTS
+//
+// Every one of them leaves a line in payment_changes with what it was before.
+
+function getPayment(historyId) {
+  const payment = db.getPayment(historyId);
+  if (!payment) throw new Rejection(REASON.paymentNotFound);
+  if (payment.bundles.length === 0) throw new Rejection(REASON.noMoney);
+  return payment;
+}
+
+function assertNotFuture(paidAt) {
+  if (Date.parse(paidAt) > Date.now()) throw new Rejection(REASON.futureDate);
+}
+
+const cleanNote = (note) => note?.trim() || null;
+
+/**
+ * A payment as it should have been recorded. Changing the amount changes what
+ * the lessons paid from it cost.
+ * @param {{amount?: number, paidAt?: string, isTaxExempt?: boolean, isExcluded?: boolean,
+ *   note?: string|null}} changes - only what is given is changed
+ */
+function editPayment(historyId, changes) {
+  return transaction(() => {
+    const before = getPayment(historyId);
+    const { amount, paidAt } = changes;
+    if (amount !== undefined && amount !== before.amount) {
+      if (!Number.isInteger(amount)) throw new Error(`malformed amount: ${amount}`);
+      if (before.lessons < 0) throw new Rejection(REASON.refundAmount);
+      if (before.lessons === 0) {
+        if (amount === 0) throw new Rejection(REASON.zeroCorrection);
+        db.setCorrectionAmount(historyId, amount);
+      } else {
+        if (amount < 0) throw new Error(`malformed amount: ${amount}`);
+        db.setPaymentAmount(before.bundles, amount);
+      }
+    }
+    if (paidAt !== undefined) assertNotFuture(paidAt);
+    // A refund sits in the same tax base as the payment it undoes
+    const flags =
+      before.lessons < 0
+        ? {}
+        : { isTaxExempt: changes.isTaxExempt, isExcluded: changes.isExcluded };
+    db.setPaymentDetails(historyId, {
+      ...flags,
+      paidAt: paidAt === undefined ? undefined : toLedgerTime(paidAt),
+      note: changes.note === undefined ? undefined : cleanNote(changes.note),
+    });
+    const after = db.getPayment(historyId);
+    const changed = ['amount', 'paid_at', 'is_tax_exempt', 'is_excluded', 'note'].some(
+      (key) => before[key] !== after[key],
+    );
+    if (changed) db.recordPaymentChange('edit', before, after);
+  });
+}
+
+function deletePayment(historyId) {
+  return transaction(() => {
+    const payment = getPayment(historyId);
+    if (payment.lessons < 0) db.deleteRefund(payment);
+    else db.deletePayment(payment);
+    if (payment.student_id !== null && payment.lessons !== 0) {
+      db.updateStudentBalance(payment.student_id, -payment.lessons);
+      // A slot that is open again goes to the oldest lesson still waiting for one
+      db.markOldestUnpaidLessonsAsPaid(payment.student_id, Infinity);
+    }
+    db.recordPaymentChange('delete', payment, null);
+  });
+}
+
+/** Income or a loss with no student and no lessons behind it, signed. */
+function addCorrection({ amount, paidAt, isTaxExempt = false, note = null }) {
+  if (!Number.isInteger(amount)) throw new Error(`malformed amount: ${amount}`);
+  if (amount === 0) throw new Rejection(REASON.zeroCorrection);
+  assertNotFuture(paidAt);
+  return transaction(() => {
+    const bundleId = db.createPaymentBundle(null, 0, amount, {
+      paidAt: toLedgerTime(paidAt),
+      isTaxExempt: isTaxExempt ? 1 : 0,
+    });
+    const historyId = db.recordBalanceChange(null, 0, amount, [bundleId], {
+      studentName: 'Коригування доходу',
+      note: cleanNote(note),
+    });
+    db.recordPaymentChange('add', null, db.getPayment(historyId));
+    return { id: historyId };
   });
 }
 
@@ -202,11 +300,11 @@ function deleteLesson(lessonId) {
  */
 function toggleLessonPayment(lessonId, paidAt = null) {
   return transaction(() => {
-    const { studentId, studentName, price } = db.toggleLessonPayment(
+    const { studentId, studentName, price, bundleIds } = db.toggleLessonPayment(
       lessonId,
       toLedgerTime(paidAt),
     );
-    db.recordBalanceChange(studentId, 1, price, studentName);
+    db.recordBalanceChange(studentId, 1, price, bundleIds, { studentName });
     return { lessons: 1, amount: price };
   });
 }
@@ -220,6 +318,9 @@ module.exports = {
   deleteStudent,
   payForLessons,
   adjustBalance,
+  editPayment,
+  deletePayment,
+  addCorrection,
   addLesson,
   updateLesson,
   moveLesson,

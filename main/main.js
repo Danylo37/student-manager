@@ -113,9 +113,14 @@ function registerIpcHandlers() {
 
   // # Students
   handle('db:get-students', () => db.getStudents());
-  // Money entered on the desktop is received right now, so no paidAt is given.
-  handle('db:add-student', (_, name, balance, price, isTaxExempt, discount) =>
-    actions.addStudent(name, balance, price, { isTaxExempt: !!isTaxExempt, discount }),
+  // Money entered on the desktop is received right now unless a paidAt is given
+  handle('db:add-student', (_, name, balance, price, isTaxExempt, discount, payment) =>
+    actions.addStudent(name, balance, price, {
+      isTaxExempt: !!isTaxExempt,
+      discount,
+      paidAt: payment?.paidAt ?? null,
+      isExcluded: !!payment?.isExcluded,
+    }),
   );
   handle('db:update-balance', (_, studentId, amount) =>
     actions.adjustBalance(studentId, amount, null),
@@ -149,9 +154,7 @@ function registerIpcHandlers() {
   );
   handle('db:delete-discount', (_, id) => db.deleteDiscount(id));
   handle('db:toggle-discount-active', (_, id) => db.toggleDiscountActive(id));
-  handle('db:find-applicable-discount', (_, studentId, count) =>
-    db.findApplicableDiscount(studentId, count),
-  );
+  handle('db:get-payment-quote', (_, studentId, count) => db.quotePayment(studentId, count));
 
   // # Tax settings
   handle('db:get-tax-settings', () => db.getTaxSettings());
@@ -167,8 +170,15 @@ function registerIpcHandlers() {
   handle('db:get-balance-totals', (_, asOf) => db.getBalanceTotals(asOf));
   handle('db:get-balance-history', (_, s, e) => db.getBalanceHistory(s, e));
 
+  // Changes to payments
+  handle('db:edit-payment', (_, id, changes) => actions.editPayment(id, changes));
+  handle('db:delete-payment', (_, id) => actions.deletePayment(id));
+  handle('db:add-correction', (_, correction) => actions.addCorrection(correction));
+  handle('db:get-payment-changes', (_, id) => db.getPaymentChanges(id ?? null));
+
   // # Lessons
   handle('db:get-lessons', (_, s, e) => db.getLessons(s, e));
+  handle('db:get-price-details', (_, id) => db.getPriceDetails(id));
   handle('db:add-lesson', (_, data) =>
     actions.addLesson(
       data.studentId,

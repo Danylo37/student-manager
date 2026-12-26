@@ -201,9 +201,10 @@ const TABLES = {
 function snapshot(tree) {
   const rows = {};
   for (const [table, sql] of Object.entries(TABLES)) rows[table] = tree.raw.prepare(sql).all();
+  const { total, taxable, lessons } = tree.db.getCashStats(...WIDE);
   return {
     rows,
-    cash: tree.db.getCashStats(...WIDE),
+    cash: { total, taxable, lessons },
     earned: tree.db.getEarningsStats(...WIDE),
     open: tree.db.getBalanceTotals(FAR),
   };
@@ -1113,6 +1114,332 @@ async function checkRollback(tree) {
 
 // # MAIN
 
+/** Everything that must hold whatever was done to the payments. */
+function ledgerProblems(tree) {
+  const all = (sql) => tree.raw.prepare(sql).all();
+  const problems = [];
+  for (const b of all(`
+    SELECT b.*, COUNT(l.id) AS attached, COALESCE(SUM(l.price), 0) AS worked
+    FROM payment_bundles b LEFT JOIN lessons l ON l.payment_bundle_id = b.id
+    WHERE b.lessons_count > 0 GROUP BY b.id`)) {
+    const free = b.lessons_count - b.lessons_cancelled - b.lessons_used;
+    const left = b.total_price - b.amount_cancelled - b.worked;
+    if (b.attached !== b.lessons_used)
+      problems.push(`#${b.id}: занято ${b.lessons_used}, уроков ${b.attached}`);
+    if (free < 0 || left < 0) problems.push(`#${b.id}: свободно ${free}, осталось ${left}`);
+    if (free === 0 && left !== 0) problems.push(`#${b.id}: слотов нет, а осталось ${left} коп.`);
+  }
+  for (const s of all(`
+    SELECT s.id, s.balance,
+      (SELECT COALESCE(SUM(lessons_count - lessons_cancelled - lessons_used), 0)
+       FROM payment_bundles WHERE student_id = s.id AND lessons_count > 0) AS free,
+      (SELECT COUNT(*) FROM lessons WHERE student_id = s.id AND is_completed = 1 AND is_paid = 0) AS unpaid
+    FROM students s`)) {
+    if (s.balance !== s.free - s.unpaid)
+      problems.push(`ученик ${s.id}: баланс ${s.balance}, слотов ${s.free}, долг ${s.unpaid}`);
+    if (s.free > 0 && s.unpaid > 0) problems.push(`ученик ${s.id}: долг при свободных слотах`);
+  }
+  const listed = tree.db.getBalanceHistory(...WIDE);
+  const income = listed.reduce((sum, h) => sum + h.income, 0);
+  const { total } = tree.db.getCashStats(...WIDE);
+  if (income !== total) problems.push(`список оплат ${income}, касса ${total}`);
+  return problems;
+}
+
+const priceFrom = (tree, studentId, price, from) =>
+  tree.raw
+    .prepare('INSERT INTO lesson_prices (student_id, price, valid_from) VALUES (?, ?, ?)')
+    .run(studentId, price, from);
+
+/** The newest payment, refund or correction in the list. */
+const lastPayment = (tree) =>
+  tree.raw.prepare('SELECT MAX(id) AS id FROM balance_history').get().id;
+
+async function checkExactPrices(tree) {
+  const t = viaHandlers(tree);
+  const lesson = (id) => tree.raw.prepare('SELECT * FROM lessons WHERE id = ?').get(id);
+  const bundles = (s) =>
+    tree.raw.prepare('SELECT * FROM payment_bundles WHERE student_id = ? ORDER BY id').all(s);
+  const pairs = [];
+
+  // 300 until the raise in the middle of a day, 350 after it
+  const raised = async (name) => {
+    const s = await t.addStudent(name, 0, 30000);
+    priceFrom(tree, s, 35000, '2030-01-01 12:30:00');
+    return s;
+  };
+  const s = await raised('Підвищення');
+  const ids = await given(t, s, 4); // 10:00 11:00 12:00 | 13:00
+  pairs.push([
+    'урок до повышения в тот же день по 300, после по 350',
+    ids.map((id) => lesson(id).price).join() === '30000,30000,30000,35000',
+  ]);
+  const quote = tree.db.quotePayment(s, 5);
+  await t.pay(s, 5);
+  const paid = lastPayment(tree);
+  pairs.push([
+    'оплата 5 закрывает долг по старым ценам: 3×300 + 2×350 = 1600, как и обещал расчёт',
+    quote.total === 160000 && tree.db.getPayment(paid).amount === 160000,
+  ]);
+  pairs.push([
+    'цены уроков не изменились, впереди один урок на 350',
+    ids.map((id) => lesson(id).price).join() === '30000,30000,30000,35000' &&
+      tree.db.getStudentAdvance(s).amount === 35000,
+  ]);
+  pairs.push(['в списке одна строка на две цены', bundles(s).length === 2]);
+
+  const d = await raised('Пакет на борг');
+  tree.db.addDiscount(d, 4, 100000, null);
+  const old = await given(t, d, 2, 10);
+  await t.pay(d, 4);
+  pairs.push([
+    'долг, закрытый пакетом, по цене пакета',
+    old.every((id) => lesson(id).price === 25000),
+  ]);
+
+  // 100 kopiyky over three lessons: 33 + 33 + 34
+  const k = await t.addStudent('Копійка', 0, PRICE);
+  await t.pay(k, 3, 100);
+  const parts = await given(t, k, 3, 20);
+  await t.complete(parts[0], false);
+  await t.complete(parts[0], true);
+  pairs.push([
+    'после возврата среднего слота уроки в сумме дают оплату',
+    parts.reduce((sum, id) => sum + lesson(id).price, 0) === 100,
+  ]);
+
+  const e = await t.addStudent('Очікувана', 0, PRICE);
+  await t.pay(e, 2, 80000);
+  const planned = [];
+  for (let i = 0; i < 3; i++) planned.push(await t.addLesson(e, at(30 + i)));
+  const shown = tree.db.getLessons(...WIDE).filter((l) => l.student_id === e);
+  pairs.push([
+    'запланированные: два из пакета по 400, третий по текущей 500',
+    shown.map((l) => l.expected_price).join() === '40000,40000,50000',
+  ]);
+  const ahead = tree.db.getPriceDetails(planned[2]);
+  const reserved = tree.db.getPriceDetails(planned[0]);
+  pairs.push([
+    'подробности запланированных: из какой оплаты и обычная цена',
+    ahead.state === 'ahead' &&
+      ahead.payment === null &&
+      reserved.state === 'reserved' &&
+      reserved.payment.amount === 80000 &&
+      reserved.payment.regularPrice === PRICE,
+  ]);
+  await t.complete(planned[0], true);
+  await t.complete(planned[1], true);
+  const second = tree.db.getPriceDetails(planned[1]);
+  pairs.push([
+    'подробности проведённого: урок 2 из 2, цена как ожидалась',
+    second.state === 'paid' && second.payment.lessonNumber === 2 && second.price === 40000,
+  ]);
+  const problems = ledgerProblems(tree);
+  pairs.push([`учёт сходится${problems.map((x) => `\n      ${x}`).join('')}`, !problems.length]);
+  return pairs;
+}
+
+async function checkPaymentChanges(tree) {
+  const t = viaHandlers(tree);
+  const call = (channel, ...args) => tree.handlers[channel]({}, ...args);
+  const refused = async (fn, reason) => ((await t.attempt(fn)) ?? '').includes(reason);
+  const pairs = [];
+  const prices = (s) =>
+    tree.raw
+      .prepare('SELECT price, is_paid FROM lessons WHERE student_id = ? ORDER BY datetime')
+      .all(s)
+      .map((l) => `${l.price}${l.is_paid ? '' : '!'}`)
+      .join();
+  const cash = (year) =>
+    tree.db.getCashStats(`${year}-01-01T00:00:00.000Z`, `${year + 1}-01-01T00:00:00.000Z`);
+  const balance = (s) => tree.db.getStudentById(s).balance;
+
+  const s = await t.addStudent('Правка', 0, PRICE);
+  await t.pay(s, 4);
+  const pay = lastPayment(tree);
+  await given(t, s, 2);
+  await call('db:edit-payment', pay, { amount: 180000, paidAt: '2024-05-10T09:00:00.000Z' });
+  pairs.push([
+    'сумма и дата изменены: 1800 в 2024, уроки по 450, баланс прежний',
+    cash(2024).total === 180000 && prices(s) === '45000,45000' && balance(s) === 2,
+  ]);
+  const [edit] = await call('db:get-payment-changes', pay);
+  pairs.push([
+    'журнал помнит, что было и что стало',
+    edit.action === 'edit' && edit.before.amount === 200000 && edit.after.amount === 180000,
+  ]);
+  await call('db:edit-payment', pay, { amount: 180000 });
+  pairs.push([
+    'сохранение без изменений в журнал не пишется',
+    (await call('db:get-payment-changes', pay)).length === 1,
+  ]);
+  await call('db:edit-payment', pay, { isExcluded: true });
+  pairs.push([
+    'не доход: в кассе 0, отдельно 1800',
+    cash(2024).total === 0 && cash(2024).taxable === 0 && cash(2024).excluded === 180000,
+  ]);
+  await call('db:edit-payment', pay, { isExcluded: false, isTaxExempt: true });
+  pairs.push([
+    'без налогов: касса 1800, база 0',
+    cash(2024).total === 180000 && cash(2024).taxable === 0,
+  ]);
+  pairs.push([
+    'дата в будущем: отказ',
+    await refused(() => call('db:edit-payment', pay, { paidAt: FAR }), 'в майбутньому'),
+  ]);
+
+  await t.adjust(s, -1);
+  const refund = lastPayment(tree);
+  pairs.push([
+    'возврат 450 в той же базе',
+    tree.db.getPayment(refund).amount === -45000 && tree.db.getPayment(refund).is_tax_exempt === 1,
+  ]);
+  pairs.push([
+    'сумму возврата менять нельзя, оплату с возвратом удалить нельзя, сумма не ниже возврата',
+    (await refused(() => call('db:edit-payment', refund, { amount: -1 }), 'Сума повернення')) &&
+      (await refused(() => call('db:delete-payment', pay), 'спочатку видаліть повернення')) &&
+      (await refused(() => call('db:edit-payment', pay, { amount: 100 }), 'меншою за вже')),
+  ]);
+  await call('db:edit-payment', pay, { amount: 195000 });
+  pairs.push(['после возврата 450 остаток 1500 делится на 3 урока', prices(s) === '50000,50000']);
+  await call('db:delete-payment', refund);
+  pairs.push(['возврат удалён: слот снова открыт', balance(s) === 2]);
+  await call('db:delete-payment', pay);
+  pairs.push([
+    'оплата удалена: уроки стали долгом по цене даты, баланс -2',
+    prices(s) === '50000!,50000!' && balance(s) === -2 && cash(2024).total === 0,
+  ]);
+  pairs.push([
+    'повторное удаление: отказ',
+    await refused(() => call('db:delete-payment', pay), 'не знайдено'),
+  ]);
+
+  const twice = await t.addStudent('Двічі', 0, PRICE);
+  await t.pay(twice, 2);
+  const first = lastPayment(tree);
+  await t.pay(twice, 2, 80000);
+  await given(t, twice, 2, 10);
+  await call('db:delete-payment', first);
+  pairs.push([
+    'удалена лишняя оплата: уроки перешли на вторую',
+    prices(twice) === '40000,40000' && balance(twice) === 0,
+  ]);
+
+  const { id: fix } = await call('db:add-correction', {
+    amount: -12345,
+    paidAt: '2023-03-01T10:00:00.000Z',
+    note: ' звірка ',
+  });
+  const exempt = { amount: 50000, paidAt: '2023-03-02T10:00:00.000Z', isTaxExempt: true };
+  await call('db:add-correction', exempt);
+  pairs.push([
+    'корректировки: в кассе 376,55, в налоговой базе -123,45',
+    cash(2023).total === 37655 && cash(2023).taxable === -12345 && cash(2023).corrections === 37655,
+  ]);
+  pairs.push(['комментарий сохранён', tree.db.getPayment(fix).note === 'звірка']);
+  pairs.push([
+    'корректировка 0: отказ',
+    await refused(() => call('db:edit-payment', fix, { amount: 0 }), 'нульовою'),
+  ]);
+  await call('db:edit-payment', fix, { amount: 100 });
+  await call('db:delete-payment', fix);
+  pairs.push(['корректировку можно изменить и удалить', cash(2023).total === 50000]);
+
+  const before = { paidAt: '2022-11-05T10:00:00.000Z', isExcluded: true };
+  const old = (await call('db:add-student', 'До обліку', 3, PRICE, false, null, before)).id;
+  await given(t, old, 1, 20);
+  pairs.push([
+    'оплачено до учёта: дохода нет, уроки по настоящей цене, баланс 2',
+    cash(2022).total === 0 &&
+      cash(2022).excluded === 150000 &&
+      prices(old) === '50000' &&
+      balance(old) === 2,
+  ]);
+  await t.adjust(old, -2);
+  pairs.push([
+    'возврат такой оплаты доход тоже не трогает',
+    tree.db.getPayment(lastPayment(tree)).is_excluded === 1,
+  ]);
+
+  const gone = await t.addStudent('Пішов', 5, PRICE);
+  const goneId = lastPayment(tree);
+  await given(t, gone, 2, 30);
+  await t.removeStudent(gone, false);
+  await call('db:edit-payment', goneId, { amount: 300000 });
+  const left = tree.raw
+    .prepare("SELECT price FROM lessons WHERE student_name_cache = 'Пішов'")
+    .all();
+  pairs.push([
+    'оплата удалённого ученика: 3000 на 5 уроков, проведённые по 600',
+    left.map((l) => l.price).join() === '60000,60000',
+  ]);
+  const problems = ledgerProblems(tree);
+  pairs.push([`учёт сходится${problems.map((x) => `\n      ${x}`).join('')}`, !problems.length]);
+  return pairs;
+}
+
+/** Random actions in random order: the ledger has to add up after each one. */
+async function checkRandom(tree) {
+  const t = viaHandlers(tree);
+  const call = (channel, ...args) => tree.handlers[channel]({}, ...args);
+  let seed = 20261226;
+  const random = (n) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * n);
+  };
+  const pick = (rows) => rows[random(rows.length)];
+  const students = [];
+  for (let i = 0; i < 4; i++) students.push(await t.addStudent(`У${i}`, random(4), 30001 + i));
+  tree.db.addDiscount(null, 5, 133337, null);
+  let slot = 0;
+  let done = 0;
+  let refusals = 0;
+  const lessons = () => tree.raw.prepare('SELECT * FROM lessons').all();
+  const payments = () => tree.raw.prepare('SELECT * FROM balance_history').all();
+  const steps = [
+    () => t.pay(pick(students), 1 + random(6)),
+    () => t.pay(pick(students), 1 + random(4), 1000 + random(99999)),
+    () => t.adjust(pick(students), -1 - random(4)),
+    () => given(t, pick(students), 1 + random(3), (slot += 5)),
+    () => priceFrom(tree, pick(students), 20000 + random(30000), at(random(slot + 10))),
+    () => {
+      const l = pick(lessons());
+      return l && t.complete(l.id, !l.is_completed);
+    },
+    () => {
+      const l = pick(lessons().filter((x) => x.is_completed && !x.is_paid));
+      return l && t.toggle(l.id);
+    },
+    () => {
+      const l = pick(lessons());
+      return l && random(3) === 0 && t.remove(l.id);
+    },
+    () => {
+      const l = pick(lessons());
+      return l && t.move(l.id, at((slot += 5)));
+    },
+    () => call('db:edit-payment', pick(payments()).id, { amount: random(400000) }),
+    () =>
+      call('db:edit-payment', pick(payments()).id, {
+        paidAt: new Date(Date.UTC(2020 + random(6), random(12), 5)).toISOString(),
+        isExcluded: random(2) === 0,
+        isTaxExempt: random(2) === 0,
+      }),
+    () => call('db:delete-payment', pick(payments()).id),
+  ];
+  for (let i = 0; i < 1500; i++) {
+    const error = await t.attempt(pick(steps));
+    if (error) refusals++;
+    else done++;
+    const problems = ledgerProblems(tree);
+    if (problems.length) return [[`шаг ${i}: ${problems.join('; ')}`, false]];
+  }
+  return [[`1500 случайных действий: выполнено ${done}, отказов ${refusals}, учёт сходится`, true]];
+}
+
+/** Checks of channels an older tree may not have. */
+const PAYMENT_CHECKS = new Set([checkExactPrices, checkPaymentChanges, checkRandom]);
+
 async function main() {
   const args = process.argv.slice(2);
   const afterDir = path.resolve(__dirname, '..', 'main');
@@ -1146,6 +1473,9 @@ async function main() {
     ['намерение с createdAt в прошлом: paid_at попадает в тот период', checkPastPaidAt],
     ['повторное применение и отказы намерений: база не меняется', checkIntents],
     ['перенос проведённого урока с телефона', checkMoveHeld],
+    ['точные цены: старые долги, копейки, ожидаемая цена', checkExactPrices],
+    ['правка, удаление и корректировки оплат', checkPaymentChanges],
+    ['случайные действия с деньгами', checkRandom],
   ];
   for (const [title, check] of checks) {
     console.log(`\n${title}`);
@@ -1154,7 +1484,10 @@ async function main() {
     report(await check(tree), { before: false });
     if (beforeDir) {
       const old = await loadTree(beforeDir);
-      if (check === checkRollback || old.intents) report(await check(old), { before: true });
+      const known = check === checkRollback || old.intents;
+      if (known && (!PAYMENT_CHECKS.has(check) || old.handlers['db:edit-payment'])) {
+        report(await check(old), { before: true });
+      }
     }
   }
 

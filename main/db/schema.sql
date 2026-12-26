@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS students (
 -- of this row never changes (it is the tax base of its period), the refund lives
 -- in its own negative row, and what is left to work off is
 -- total_price - amount_cancelled minus the lessons already taken from it.
+-- history_id is the balance_history row this money is shown as; one row can stand
+-- for several bundles (old debts at their own prices next to new lessons).
+-- refund_of is the payment a negative row gave back money from.
+-- regular_price is what one lesson cost without a package when it was paid for.
+-- is_excluded: money that is not income here, e.g. paid before the app was used.
+-- A correction of the income is a row with lessons_count = 0 and no student.
 CREATE TABLE IF NOT EXISTS payment_bundles (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER,
@@ -31,6 +37,10 @@ CREATE TABLE IF NOT EXISTS payment_bundles (
   lessons_cancelled INTEGER DEFAULT 0,
   amount_cancelled INTEGER DEFAULT 0, -- kopiyky
   is_tax_exempt INTEGER DEFAULT 0,
+  is_excluded INTEGER DEFAULT 0,
+  history_id INTEGER,
+  refund_of INTEGER,
+  regular_price INTEGER, -- kopiyky
   paid_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE SET NULL
@@ -38,15 +48,32 @@ CREATE TABLE IF NOT EXISTS payment_bundles (
 
 -- BALANCE HISTORY
 -- One row per balance change made by the teacher (payment or manual correction).
--- lessons is signed (+N paid, -N removed); amount in KOPIYKY, NULL when no price was known.
+-- lessons is signed (+N paid, -N removed, 0 a correction of the income);
+-- amount in KOPIYKY, NULL when no price was known.
 CREATE TABLE IF NOT EXISTS balance_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER,
   student_name_cache TEXT,
   lessons INTEGER NOT NULL,
   amount INTEGER, -- kopiyky
+  note TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE SET NULL
+);
+
+-- PAYMENT CHANGES
+-- What was done to a payment after it was recorded. before/after are JSON
+-- {amount, paidAt, isTaxExempt, isExcluded, note}; the row outlives the payment.
+-- action: 'add' (a correction) | 'edit' | 'delete'
+CREATE TABLE IF NOT EXISTS payment_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  history_id INTEGER NOT NULL,
+  student_name TEXT,
+  lessons INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  before TEXT,
+  after TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
 -- LESSONS

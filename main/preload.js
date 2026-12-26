@@ -10,8 +10,8 @@ const subscribe = (channel, callback) => {
 contextBridge.exposeInMainWorld('electron', {
   // Students
   getStudents: () => ipcRenderer.invoke('db:get-students'),
-  addStudent: (name, balance, price, isTaxExempt, discount) =>
-    ipcRenderer.invoke('db:add-student', name, balance, price, isTaxExempt, discount),
+  addStudent: (name, balance, price, isTaxExempt, discount, payment) =>
+    ipcRenderer.invoke('db:add-student', name, balance, price, isTaxExempt, discount, payment),
   updateBalance: (studentId, amount) => ipcRenderer.invoke('db:update-balance', studentId, amount),
   payForLessons: (studentId, amount, totalPriceKopiyky) =>
     ipcRenderer.invoke('db:pay-for-lessons', studentId, amount, totalPriceKopiyky),
@@ -41,8 +41,8 @@ contextBridge.exposeInMainWorld('electron', {
     ipcRenderer.invoke('db:add-discount', studentId, lessonsCount, totalPriceKopiyky, description),
   deleteDiscount: (discountId) => ipcRenderer.invoke('db:delete-discount', discountId),
   toggleDiscountActive: (discountId) => ipcRenderer.invoke('db:toggle-discount-active', discountId),
-  findApplicableDiscount: (studentId, count) =>
-    ipcRenderer.invoke('db:find-applicable-discount', studentId, count),
+  getPaymentQuote: (studentId, count) =>
+    ipcRenderer.invoke('db:get-payment-quote', studentId, count),
 
   // Tax settings
   getTaxSettings: () => ipcRenderer.invoke('db:get-tax-settings'),
@@ -64,8 +64,15 @@ contextBridge.exposeInMainWorld('electron', {
   getBalanceHistory: (startDate, endDate) =>
     ipcRenderer.invoke('db:get-balance-history', startDate, endDate),
 
+  // Changes to payments
+  editPayment: (id, changes) => ipcRenderer.invoke('db:edit-payment', id, changes),
+  deletePayment: (id) => ipcRenderer.invoke('db:delete-payment', id),
+  addCorrection: (correction) => ipcRenderer.invoke('db:add-correction', correction),
+  getPaymentChanges: (id) => ipcRenderer.invoke('db:get-payment-changes', id),
+
   // Lessons
   getLessons: (startDate, endDate) => ipcRenderer.invoke('db:get-lessons', startDate, endDate),
+  getPriceDetails: (id) => ipcRenderer.invoke('db:get-price-details', id),
   addLesson: (data) => ipcRenderer.invoke('db:add-lesson', data),
   updateLesson: (id, updates) => ipcRenderer.invoke('db:update-lesson', id, updates),
   toggleLessonPayment: (id) => ipcRenderer.invoke('db:toggle-lesson-payment', id),
