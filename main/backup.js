@@ -352,8 +352,9 @@ function restoreFrom(source) {
   } finally {
     remove(incoming);
   }
-  prune('restore');
+  // Before pruning: a repeat must not push a distinct copy over the limit
   dropRepeated(previous);
+  prune('restore');
   // The cloud still holds the replaced data, so the next cycle has to push.
   sync.forgetSnapshot();
   logger.info('Database restored', { source: path.basename(source) });
