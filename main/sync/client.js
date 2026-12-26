@@ -173,7 +173,11 @@ async function request(config, method, path, body) {
     error.needsPairing = true;
     throw error;
   }
-  if (response.status === 404) throw new Error('Сервер не знайдено за цією адресою');
+  if (response.status === 404) {
+    const error = new Error('Сервер не знайдено за цією адресою');
+    error.notFound = true;
+    throw error;
+  }
   throw new Error(`Сервер відповів ${response.status}: ${json?.error ?? response.statusText}`);
 }
 
@@ -275,6 +279,8 @@ async function uploadBackup(content, date) {
   try {
     await request(config, 'POST', `/device/backup?date=${date}`, content);
   } catch (error) {
+    // A cloud deployed before backups existed does not know the address
+    if (error.notFound) throw new Error('Хмару ще не оновлено, вона не приймає копії');
     throw new Error(describe(error));
   }
 }
