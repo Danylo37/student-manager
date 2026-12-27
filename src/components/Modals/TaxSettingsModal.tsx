@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
+import { format } from 'date-fns';
 import useAppStore from '@/store/appStore';
+import { MonthPickerInput } from '../common/DateTimePicker';
 import { useNotification } from '../common/NotificationProvider';
 import {
   parseInputToKopiyky,
   kopiykyToInput,
+  parseDay,
   DEFAULT_SINGLE_TAX_RATE,
   DEFAULT_MILITARY_TAX_RATE,
 } from '@/utils/financials';
@@ -20,7 +23,7 @@ function TaxSettingsModal() {
 
   const [esvType, setEsvType] = useState<'none' | 'fixed'>('none');
   const [esvFixedStr, setEsvFixedStr] = useState('');
-  const [esvSinceStr, setEsvSinceStr] = useState(''); // YYYY-MM
+  const [esvSince, setEsvSince] = useState<Date | null>(null);
   const [singleEnabled, setSingleEnabled] = useState(false);
   const [singleRateStr, setSingleRateStr] = useState(String(DEFAULT_SINGLE_TAX_RATE));
   const [militaryEnabled, setMilitaryEnabled] = useState(false);
@@ -31,7 +34,7 @@ function TaxSettingsModal() {
     if (taxSettings && isOpen) {
       setEsvType(taxSettings.esv_type as 'none' | 'fixed');
       setEsvFixedStr(taxSettings.esv_fixed > 0 ? kopiykyToInput(taxSettings.esv_fixed) : '');
-      setEsvSinceStr(taxSettings.esv_since?.slice(0, 7) ?? '');
+      setEsvSince(taxSettings.esv_since ? parseDay(taxSettings.esv_since) : null);
       setSingleEnabled(!!taxSettings.single_tax_enabled);
       setSingleRateStr(String(taxSettings.single_tax_rate ?? DEFAULT_SINGLE_TAX_RATE));
       setMilitaryEnabled(!!taxSettings.military_tax_enabled);
@@ -42,17 +45,14 @@ function TaxSettingsModal() {
   // ЄСВ counts from the month it is switched on, unless another month is picked
   const chooseEsvType = (type: 'none' | 'fixed') => {
     setEsvType(type);
-    if (type === 'fixed' && !esvSinceStr) {
-      const now = new Date();
-      setEsvSinceStr(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
-    }
+    if (type === 'fixed' && !esvSince) setEsvSince(new Date());
   };
 
   const handleSave = async () => {
     if (saving) return;
 
     const esvFixed = esvType === 'fixed' ? (parseInputToKopiyky(esvFixedStr) ?? 0) : 0;
-    if (esvType === 'fixed' && !/^\d{4}-\d{2}$/.test(esvSinceStr)) {
+    if (esvType === 'fixed' && !esvSince) {
       showToast('Вкажіть місяць, з якого рахувати ЄСВ', 'error');
       return;
     }
@@ -63,7 +63,7 @@ function TaxSettingsModal() {
     const settings: Omit<TaxSettings, 'id' | 'updated_at'> = {
       esv_type: esvType,
       esv_fixed: esvFixed,
-      esv_since: esvType === 'fixed' ? `${esvSinceStr}-01` : null,
+      esv_since: esvType === 'fixed' && esvSince ? format(esvSince, 'yyyy-MM-01') : null,
       single_tax_enabled: singleEnabled ? 1 : 0,
       single_tax_rate: singleRate,
       military_tax_enabled: militaryEnabled ? 1 : 0,
@@ -156,11 +156,10 @@ function TaxSettingsModal() {
             <>
               <div className="flex items-center gap-2">
                 <span className="text-gray-600 text-sm">Рахувати з</span>
-                <input
-                  type="month"
-                  value={esvSinceStr}
-                  onChange={(e) => setEsvSinceStr(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                <MonthPickerInput
+                  value={esvSince}
+                  onChange={setEsvSince}
+                  className="w-40 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 />
               </div>
               <p className="text-xs text-gray-400">

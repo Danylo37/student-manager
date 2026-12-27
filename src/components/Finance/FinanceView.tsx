@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import useAppStore from '@/store/appStore';
 import {
@@ -9,8 +9,6 @@ import {
   formatChange,
   getDateRangeForPeriod,
   getDayRange,
-  toInputDate,
-  fromInputDate,
   parseInputToKopiyky,
   WEEKS_PER_MONTH,
   type EarningsPeriod,
@@ -25,6 +23,8 @@ import type {
   BalanceTotals,
 } from '@/types';
 import { monthsWordUA, lessonsWordUA } from '@shared/plural';
+import { isSameDayAs } from '@/utils/dateHelpers';
+import { DatePickerInput } from '../common/DateTimePicker';
 import PaymentsHistory from './PaymentsHistory';
 
 // # Bar chart
@@ -105,18 +105,17 @@ function DayNavigator({
     d.setDate(d.getDate() + days);
     onChange(d);
   };
-  const isToday = toInputDate(selectedDate) === toInputDate(new Date());
+  const isToday = isSameDayAs(selectedDate, new Date());
   return (
     <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2">
       <button onClick={() => shift(-1)} className="p-1 hover:bg-gray-100 rounded-lg">
         <ChevronLeft size={18} className="text-gray-600" />
       </button>
-      <input
-        type="date"
-        value={toInputDate(selectedDate)}
-        max={toInputDate(new Date())}
-        onChange={(e) => e.target.value && onChange(fromInputDate(e.target.value))}
-        className="text-sm font-medium text-gray-700 border-none outline-none bg-transparent cursor-pointer"
+      <DatePickerInput
+        value={selectedDate}
+        onChange={(date) => date && onChange(date)}
+        maxDate={new Date()}
+        className="w-24 text-center text-sm font-medium text-gray-700 border-none outline-none bg-transparent cursor-pointer"
       />
       <button
         onClick={() => shift(1)}
@@ -168,6 +167,41 @@ function PeriodNavigator({
           Поточний
         </button>
       )}
+    </div>
+  );
+}
+
+function Collapsible({
+  title,
+  hint,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  hint: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+      <button
+        onClick={onToggle}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50 transition-colors"
+      >
+        <div>
+          <span className="font-semibold text-gray-800">{title}</span>
+          <span className="text-sm text-gray-500 ml-2">{hint}</span>
+        </div>
+        {open ? (
+          <ChevronUp size={18} className="text-gray-400" />
+        ) : (
+          <ChevronDown size={18} className="text-gray-400" />
+        )}
+      </button>
+      {open && <div className="border-t border-gray-100 p-5">{children}</div>}
     </div>
   );
 }
@@ -258,131 +292,120 @@ function IncomeSimulator() {
   const studentsWithData = students.filter((s) => s.current_price || weeklyLessons[s.id]);
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-      <button
-        onClick={handleToggle}
-        className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50 transition-colors"
-      >
-        <div>
-          <span className="font-semibold text-gray-800">🧮 Калькулятор доходу</span>
-          <span className="text-sm text-gray-500 ml-2">Що буде, якщо змінити ціни?</span>
-        </div>
-        {open ? (
-          <ChevronUp size={18} className="text-gray-400" />
+    <Collapsible
+      title="🧮 Калькулятор доходу"
+      hint="Що буде, якщо змінити ціни?"
+      open={open}
+      onToggle={handleToggle}
+    >
+      <div className="space-y-4">
+        <p className="text-xs text-gray-400">
+          Розрахунок за активним розкладом на тиждень (1 тиждень ≈ {WEEKS_PER_MONTH.toFixed(2)}{' '}
+          разів на місяць).
+        </p>
+        {studentsWithData.length === 0 ? (
+          <div className="text-center py-6 text-gray-400 text-sm">
+            Немає даних. Додайте учням розклад і ціну.
+          </div>
         ) : (
-          <ChevronDown size={18} className="text-gray-400" />
-        )}
-      </button>
-      {open && (
-        <div className="border-t border-gray-100 p-5 space-y-4">
-          <p className="text-xs text-gray-400">
-            Розрахунок за активним розкладом на тиждень (1 тиждень ≈ {WEEKS_PER_MONTH.toFixed(2)}{' '}
-            разів на місяць).
-          </p>
-          {studentsWithData.length === 0 ? (
-            <div className="text-center py-6 text-gray-400 text-sm">
-              Немає даних. Додайте учням розклад і ціну.
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-gray-400 border-b border-gray-100">
+                    <th className="text-left pb-2 font-medium">Учень</th>
+                    <th className="text-right pb-2 font-medium">Уроків/тиж</th>
+                    <th className="text-right pb-2 font-medium">Поточна</th>
+                    <th className="text-right pb-2 font-medium">Нова ціна</th>
+                    <th className="text-right pb-2 font-medium">Поточно</th>
+                    <th className="text-right pb-2 font-medium">Прогноз</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {studentsWithData.map((s) => {
+                    const perWeek = weeklyLessons[s.id] ?? 0;
+                    const lessons = monthlyLessons(s.id);
+                    const curK = s.current_price ?? 0;
+                    const simK = parseInputToKopiyky(simulatedPrices[s.id] ?? '') ?? curK;
+                    const changed = simK !== curK;
+                    return (
+                      <tr key={s.id} className={changed ? 'bg-yellow-50' : ''}>
+                        <td className="py-2 font-medium text-gray-800">{s.name}</td>
+                        <td className="py-2 text-right text-gray-600">{perWeek || '—'}</td>
+                        <td className="py-2 text-right text-gray-500">
+                          {curK ? formatUAH(curK) : '—'}
+                        </td>
+                        <td className="py-2 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={simulatedPrices[s.id] ?? ''}
+                              onChange={(e) =>
+                                setSimulatedPrices((p) => ({ ...p, [s.id]: e.target.value }))
+                              }
+                              onFocus={(e) => e.target.select()}
+                              className="w-24 px-2 py-1 border border-gray-200 rounded text-right text-sm focus:ring-1 focus:ring-blue-400"
+                              placeholder={curK ? (curK / 100).toFixed(2) : '—'}
+                            />
+                            <span className="text-gray-400 text-xs">₴</span>
+                          </div>
+                        </td>
+                        <td className="py-2 text-right text-gray-600">
+                          {curK && lessons ? formatUAH(Math.round(curK * lessons)) : '—'}
+                        </td>
+                        <td
+                          className={`py-2 text-right font-medium ${simK > curK ? 'text-green-600' : simK < curK ? 'text-red-500' : 'text-gray-600'}`}
+                        >
+                          {simK && lessons ? formatUAH(Math.round(simK * lessons)) : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-xs text-gray-400 border-b border-gray-100">
-                      <th className="text-left pb-2 font-medium">Учень</th>
-                      <th className="text-right pb-2 font-medium">Уроків/тиж</th>
-                      <th className="text-right pb-2 font-medium">Поточна</th>
-                      <th className="text-right pb-2 font-medium">Нова ціна</th>
-                      <th className="text-right pb-2 font-medium">Поточно</th>
-                      <th className="text-right pb-2 font-medium">Прогноз</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    {studentsWithData.map((s) => {
-                      const perWeek = weeklyLessons[s.id] ?? 0;
-                      const lessons = monthlyLessons(s.id);
-                      const curK = s.current_price ?? 0;
-                      const simK = parseInputToKopiyky(simulatedPrices[s.id] ?? '') ?? curK;
-                      const changed = simK !== curK;
-                      return (
-                        <tr key={s.id} className={changed ? 'bg-yellow-50' : ''}>
-                          <td className="py-2 font-medium text-gray-800">{s.name}</td>
-                          <td className="py-2 text-right text-gray-600">{perWeek || '—'}</td>
-                          <td className="py-2 text-right text-gray-500">
-                            {curK ? formatUAH(curK) : '—'}
-                          </td>
-                          <td className="py-2 text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={simulatedPrices[s.id] ?? ''}
-                                onChange={(e) =>
-                                  setSimulatedPrices((p) => ({ ...p, [s.id]: e.target.value }))
-                                }
-                                onFocus={(e) => e.target.select()}
-                                className="w-24 px-2 py-1 border border-gray-200 rounded text-right text-sm focus:ring-1 focus:ring-blue-400"
-                                placeholder={curK ? (curK / 100).toFixed(2) : '—'}
-                              />
-                              <span className="text-gray-400 text-xs">₴</span>
-                            </div>
-                          </td>
-                          <td className="py-2 text-right text-gray-600">
-                            {curK && lessons ? formatUAH(Math.round(curK * lessons)) : '—'}
-                          </td>
-                          <td
-                            className={`py-2 text-right font-medium ${simK > curK ? 'text-green-600' : simK < curK ? 'text-red-500' : 'text-gray-600'}`}
-                          >
-                            {simK && lessons ? formatUAH(Math.round(simK * lessons)) : '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            <div className="border-t border-gray-100 pt-4 grid grid-cols-2 gap-4">
+              <div className="bg-gray-50 rounded-lg p-3">
+                <div className="text-xs text-gray-500 mb-1">Поточний дохід/місяць</div>
+                <div className="text-xl font-bold text-gray-800">{formatUAH(currentMonthly)}</div>
+                {taxSettings && (
+                  <div className="text-xs text-gray-400">нетто ≈ {formatUAH(currentNet)}</div>
+                )}
               </div>
-              <div className="border-t border-gray-100 pt-4 grid grid-cols-2 gap-4">
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <div className="text-xs text-gray-500 mb-1">Поточний дохід/місяць</div>
-                  <div className="text-xl font-bold text-gray-800">{formatUAH(currentMonthly)}</div>
-                  {taxSettings && (
-                    <div className="text-xs text-gray-400">нетто ≈ {formatUAH(currentNet)}</div>
+              <div
+                className={`rounded-lg p-3 ${diff > 0 ? 'bg-green-50' : diff < 0 ? 'bg-red-50' : 'bg-gray-50'}`}
+              >
+                <div className="text-xs text-gray-500 mb-1">Прогноз/місяць</div>
+                <div
+                  className={`text-xl font-bold ${diff > 0 ? 'text-green-700' : diff < 0 ? 'text-red-600' : 'text-gray-800'}`}
+                >
+                  {formatUAH(simulatedMonthly)}
+                  {diff !== 0 && (
+                    <span className="text-sm ml-1">
+                      ({diff > 0 ? '+' : ''}
+                      {formatUAH(Math.abs(diff))})
+                    </span>
                   )}
                 </div>
-                <div
-                  className={`rounded-lg p-3 ${diff > 0 ? 'bg-green-50' : diff < 0 ? 'bg-red-50' : 'bg-gray-50'}`}
-                >
-                  <div className="text-xs text-gray-500 mb-1">Прогноз/місяць</div>
-                  <div
-                    className={`text-xl font-bold ${diff > 0 ? 'text-green-700' : diff < 0 ? 'text-red-600' : 'text-gray-800'}`}
-                  >
-                    {formatUAH(simulatedMonthly)}
-                    {diff !== 0 && (
-                      <span className="text-sm ml-1">
-                        ({diff > 0 ? '+' : ''}
-                        {formatUAH(Math.abs(diff))})
+                {taxSettings && (
+                  <div className="text-xs text-gray-400">
+                    нетто ≈ {formatUAH(simulatedNet)}
+                    {netDiff !== 0 && (
+                      <span className={netDiff > 0 ? 'text-green-600' : 'text-red-500'}>
+                        {' '}
+                        ({netDiff > 0 ? '+' : ''}
+                        {formatUAH(Math.abs(netDiff))})
                       </span>
                     )}
                   </div>
-                  {taxSettings && (
-                    <div className="text-xs text-gray-400">
-                      нетто ≈ {formatUAH(simulatedNet)}
-                      {netDiff !== 0 && (
-                        <span className={netDiff > 0 ? 'text-green-600' : 'text-red-500'}>
-                          {' '}
-                          ({netDiff > 0 ? '+' : ''}
-                          {formatUAH(Math.abs(netDiff))})
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
-            </>
-          )}
-        </div>
-      )}
-    </div>
+            </div>
+          </>
+        )}
+      </div>
+    </Collapsible>
   );
 }
 
@@ -428,6 +451,7 @@ function FinanceView() {
   const [offset, setOffset] = useState(0); // 0 = current, -1 = previous, etc.
   const [selectedDay, setSelectedDay] = useState<Date>(new Date());
   const [basis, setBasis] = useState<IncomeBasis>('cash');
+  const [notesOpen, setNotesOpen] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<EarningsStats | null>(null);
@@ -557,7 +581,13 @@ function FinanceView() {
   // money that has no lessons behind it
   const corrections = cash?.corrections ?? 0;
   const excluded = cash?.excluded ?? 0;
-  const basisGap = (cash?.total ?? 0) - corrections - (stats?.total ?? 0);
+  const earned = stats?.total ?? 0;
+  const gap = cashTotal - earned;
+  const lessonsGap = gap - corrections;
+  const showExemptNote = hasTax && exemptCash !== 0;
+  const hasNotes =
+    gap !== 0 || corrections !== 0 || excluded !== 0 || showExemptNote || showEsvNote;
+  const signed = (kopiyky: number) => `${kopiyky > 0 ? '+' : '−'}${formatUAH(Math.abs(kopiyky))}`;
   const showAdvance = isCash && openTotals.advance > 0;
   const showDebt = isCash && openTotals.debt > 0;
   const cardCount = 1 + (hasTax ? 2 : 0) + 1 + (showAdvance ? 1 : 0) + (showDebt ? 1 : 0);
@@ -693,45 +723,6 @@ function FinanceView() {
               />
             </div>
 
-            {/* Why the two views disagree */}
-            {basisGap !== 0 && (
-              <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-gray-500 text-sm">
-                ℹ️ Каса {formatUAH(cash?.total ?? 0)}, зароблено {formatUAH(stats?.total ?? 0)}.
-                Різниця {formatUAH(Math.abs(basisGap))} — це{' '}
-                {basisGap > 0
-                  ? 'оплати наперед: уроки будуть у наступних періодах'
-                  : 'уроки, оплачені раніше: гроші зайшли в попередніх періодах'}
-                . Податки рахуються з каси, бо ФОП декларує дохід за датою отримання грошей.
-              </div>
-            )}
-
-            {/* Money the lessons do not explain */}
-            {(corrections !== 0 || excluded !== 0) && (
-              <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-gray-500 text-sm">
-                ℹ️ {corrections !== 0 && `Коригування доходу в касі: ${formatUAH(corrections)}. `}
-                {excluded !== 0 && `Оплати, які не враховано в доходах: ${formatUAH(excluded)}.`}
-              </div>
-            )}
-
-            {/* Income excluded from the tax base */}
-            {hasTax && exemptCash !== 0 && (
-              <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-gray-500 text-sm">
-                ℹ️ {formatUAH(exemptCash)} — оплати учнів без податків. ЄП і ВЗ рахуються з{' '}
-                {formatUAH(taxableCash)}, а ця сума йде в нетто повністю. ЄСВ не залежить від учнів
-                і нараховується як завжди.
-              </div>
-            )}
-
-            {/* ESV basis note — ЄСВ is due every month since it was switched on */}
-            {showEsvNote && esvSince && (
-              <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-gray-500 text-sm">
-                ℹ️ ЄСВ за {taxMonths} {monthsWordUA(taxMonths)}: {formatUAH(taxSettings!.esv_fixed)}{' '}
-                × {taxMonths}. ЄСВ платиться щомісяця, навіть без уроків, — з {esvSinceLabel}{' '}
-                (місяць у налаштуваннях податків) і до поточного.
-                {period === 'quarter' && ' Сплатити до 20 числа після кварталу.'}
-              </div>
-            )}
-
             {/* Chart */}
             {activeByDay.length > 0 && period !== 'day' && (
               <div className="bg-white border border-gray-200 rounded-xl p-5">
@@ -777,6 +768,55 @@ function FinanceView() {
             )}
 
             <PaymentsHistory entries={history} />
+
+            {hasNotes && (
+              <Collapsible
+                title="ℹ️ Пояснення до цифр"
+                hint="Звідки різниця між касою і заробленим, як пораховано податки"
+                open={notesOpen}
+                onToggle={() => setNotesOpen((v) => !v)}
+              >
+                <div className="space-y-3 text-sm text-gray-600">
+                  {(gap !== 0 || corrections !== 0) && (
+                    <div>
+                      Каса {formatUAH(cashTotal)}, зароблено {formatUAH(earned)}. Різниця{' '}
+                      {formatUAH(Math.abs(gap))}:
+                      <ul className="list-disc pl-5 mt-1">
+                        {lessonsGap !== 0 && (
+                          <li>
+                            {signed(lessonsGap)}{' '}
+                            {lessonsGap > 0
+                              ? 'оплати за уроки інших періодів, зазвичай наперед'
+                              : 'уроки, оплачені в інших періодах або не враховані в доходах'}
+                          </li>
+                        )}
+                        {corrections !== 0 && <li>{signed(corrections)} коригування доходу</li>}
+                      </ul>
+                      Податки рахуються з каси, бо ФОП декларує дохід за датою отримання грошей.
+                    </div>
+                  )}
+                  {excluded !== 0 && (
+                    <p>Не враховано в доходах і в касі: оплати на {formatUAH(excluded)}.</p>
+                  )}
+                  {showExemptNote && (
+                    <p>
+                      Без податків: {formatUAH(exemptCash)}. ЄП і ВЗ рахуються з{' '}
+                      {formatUAH(taxableCash)}, а ця сума йде в нетто повністю. ЄСВ від цього не
+                      залежить.
+                    </p>
+                  )}
+                  {showEsvNote && (
+                    <p>
+                      ЄСВ за {taxMonths} {monthsWordUA(taxMonths)}:{' '}
+                      {formatUAH(taxSettings!.esv_fixed)} × {taxMonths}. Він платиться щомісяця,
+                      навіть без уроків, з {esvSinceLabel} (місяць у налаштуваннях податків) і до
+                      поточного.
+                      {period === 'quarter' && ' Сплатити до 20 числа після кварталу.'}
+                    </p>
+                  )}
+                </div>
+              </Collapsible>
+            )}
 
             <IncomeSimulator />
           </>

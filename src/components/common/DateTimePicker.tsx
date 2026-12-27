@@ -4,6 +4,9 @@ import { setHours, setMinutes } from 'date-fns';
 import 'react-datepicker/dist/react-datepicker.css';
 import './DateTimePicker.css';
 
+const FIELD_CLASS =
+  'w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent';
+
 interface DateTimePickerProps {
   value: Date | null;
   onChange: (date: Date | null) => void;
@@ -20,7 +23,7 @@ function DateTimePicker({
   onChange,
   showTimeSelect = false,
   maxDate,
-  className = '',
+  className = FIELD_CLASS,
 }: DateTimePickerProps) {
   const handleChange = (date: Date | null): void => {
     if (onChange) {
@@ -38,7 +41,7 @@ function DateTimePicker({
       timeIntervals={15}
       dateFormat={showTimeSelect ? 'dd.MM.yyyy HH:mm' : 'dd.MM.yyyy'}
       locale={uk}
-      className={`w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${className}`}
+      className={className}
       calendarClassName="custom-calendar"
     />
   );
@@ -54,12 +57,7 @@ interface DatePickerInputProps {
 /**
  * Separate Date Picker
  */
-export function DatePickerInput({
-  value,
-  onChange,
-  maxDate,
-  className = '',
-}: DatePickerInputProps) {
+export function DatePickerInput({ value, onChange, maxDate, className }: DatePickerInputProps) {
   return (
     <DateTimePicker
       value={value}
@@ -67,6 +65,25 @@ export function DatePickerInput({
       showTimeSelect={false}
       maxDate={maxDate}
       className={className}
+    />
+  );
+}
+
+/** A month and a year; the value is any moment of that month. */
+export function MonthPickerInput({
+  value,
+  onChange,
+  className = FIELD_CLASS,
+}: DatePickerInputProps) {
+  return (
+    <DatePicker
+      selected={value}
+      onChange={onChange}
+      showMonthYearPicker
+      dateFormat="LLLL yyyy"
+      locale={uk}
+      className={className}
+      popperProps={{ strategy: 'fixed' }}
     />
   );
 }
@@ -80,7 +97,11 @@ interface TimePickerInputProps {
 /**
  * Separate Time Picker with time restrictions (9:00 - 20:00)
  */
-export function TimePickerInput({ value, onChange, className = '' }: TimePickerInputProps) {
+export function TimePickerInput({
+  value,
+  onChange,
+  className = FIELD_CLASS,
+}: TimePickerInputProps) {
   // Set min time to 9:00
   const minTime = setHours(setMinutes(new Date(), 55), 8);
   // Set max time to 20:00
@@ -98,7 +119,7 @@ export function TimePickerInput({ value, onChange, className = '' }: TimePickerI
       locale={uk}
       minTime={minTime}
       maxTime={maxTime}
-      className={`w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${className}`}
+      className={className}
     />
   );
 }

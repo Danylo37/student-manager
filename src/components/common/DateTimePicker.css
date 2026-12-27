@@ -21,7 +21,7 @@
 }
 
 .react-datepicker__day-name {
-  color: white;
+  color: #6b7280;
   font-weight: 500;
 }
 
@@ -49,6 +49,26 @@
   color: #3b82f6;
   background-color: #eff6ff;
   border-radius: 0.375rem;
+}
+
+.react-datepicker__month-text {
+  color: #374151;
+  padding: 0.35rem 0;
+  border-radius: 0.375rem;
+}
+
+.react-datepicker__month-text:hover {
+  background-color: #dbeafe;
+}
+
+.react-datepicker__month-text--today {
+  color: #3b82f6;
+}
+
+.react-datepicker__month-text--selected,
+.react-datepicker__month-text--selected:hover {
+  background-color: #3b82f6;
+  color: white;
 }
 
 .react-datepicker__time-container {

@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import type { TaxSettings } from '@/types';
 
 export { parseInputToKopiyky, kopiykyToInput, formatUAH } from '@shared/financials';
@@ -138,7 +137,7 @@ function countChargeableMonths(
   const lastDay = new Date(periodEnd);
   lastDay.setDate(lastDay.getDate() - 1);
 
-  const first = Math.max(monthIndex(fromInputDate(taxStart)), monthIndex(new Date(periodStart)));
+  const first = Math.max(monthIndex(parseDay(taxStart)), monthIndex(new Date(periodStart)));
   const last = Math.min(monthIndex(lastDay), monthIndex(now));
 
   return Math.max(0, last - first + 1);
@@ -159,7 +158,7 @@ export function getFixedTaxMonths(
 
   if (period === 'day' || period === 'week') {
     // Only charge once the period has actually reached the tax start month.
-    const started = monthIndex(new Date(periodStart)) >= monthIndex(fromInputDate(taxStart));
+    const started = monthIndex(new Date(periodStart)) >= monthIndex(parseDay(taxStart));
     const notFuture = new Date(periodStart) <= now;
     if (!started || !notFuture) return 0;
     return period === 'day' ? 1 / 30 : 1 / WEEKS_PER_MONTH;
@@ -325,13 +324,8 @@ export function pricePerLesson(totalKopiyky: number, lessonsCount: number): numb
   return Math.round(totalKopiyky / lessonsCount);
 }
 
-/** Convert Date to YYYY-MM-DD for <input type="date"> */
-export function toInputDate(date: Date): string {
-  return format(date, 'yyyy-MM-dd');
-}
-
-/** Parse YYYY-MM-DD from <input type="date"> to local Date */
-export function fromInputDate(str: string): Date {
+/** Parse YYYY-MM-DD to the start of that local day. */
+export function parseDay(str: string): Date {
   const [y, m, d] = str.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
