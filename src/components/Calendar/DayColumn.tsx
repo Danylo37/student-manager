@@ -7,6 +7,9 @@ import useAppStore from '@/store/appStore';
 import LessonCard from './LessonCard';
 import type { Lesson } from '@/types';
 
+// New lessons start within these hours
+const isBookable = (hour: number) => hour >= 9 && hour <= 20;
+
 interface DayColumnProps {
   date: Date;
   timeSlots: number[];
@@ -54,8 +57,7 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
    * Handle click on time slot
    */
   const handleTimeSlotClick = (hour: number): void => {
-    // Make 21:00 slot non-clickable
-    if (hour === 21) return;
+    if (!isBookable(hour)) return;
 
     const datetime = new Date(date);
     datetime.setHours(hour, 0, 0, 0);
@@ -107,7 +109,7 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
       <div className="flex-1 relative">
         {timeSlots.map((hour) => {
           const hourLessons = getLessonsForHour(hour);
-          const isNonClickable = hour === 21;
+          const isNonClickable = !isBookable(hour);
 
           return (
             <div
