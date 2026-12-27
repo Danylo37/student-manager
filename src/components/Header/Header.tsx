@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatDateWithMonth } from '@/utils/dateHelpers';
 import { calculateNetEarnings, getFixedTaxMonths, formatUAH, hasAnyTax } from '@/utils/financials';
+import { lessonsWordUA } from '@shared/plural';
 import { describeSyncStatus } from '@/utils/syncStatus';
 import useLessons from '@/hooks/useLessons';
 import useAppStore from '@/store/appStore';
@@ -177,7 +178,7 @@ function Header() {
               {formatDateWithMonth(weekStart)} — {formatDateWithMonth(weekEnd)}
             </div>
             <div className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-semibold">
-              {lessons.length} {lessons.length === 1 ? 'урок' : 'уроків'}
+              {lessons.length} {lessonsWordUA(lessons.length)}
             </div>
             {weekGrossKopiyky > 0 && (
               <div className="flex items-center gap-2">

@@ -77,6 +77,8 @@ Module._load = function (request, ...rest) {
 
 // schema.sql is read from the tree itself in development
 process.env.NODE_ENV = 'development';
+// Days are local, so the checks need a zone where they differ from UTC
+process.env.TZ = 'Europe/Kyiv';
 
 const tempDirs = [];
 
@@ -1127,6 +1129,7 @@ function ledgerProblems(tree) {
     if (b.attached !== b.lessons_used)
       problems.push(`#${b.id}: занято ${b.lessons_used}, уроков ${b.attached}`);
     if (free < 0 || left < 0) problems.push(`#${b.id}: свободно ${free}, осталось ${left}`);
+    if (b.student_id === null && free > 0) problems.push(`#${b.id}: слоты удалённого ученика`);
     if (free === 0 && left !== 0) problems.push(`#${b.id}: слотов нет, а осталось ${left} коп.`);
   }
   for (const s of all(`
@@ -1378,6 +1381,84 @@ async function checkPaymentChanges(tree) {
   return pairs;
 }
 
+/** Rare situations: an older version in between, a deleted student, a night lesson. */
+async function checkEdges(tree) {
+  const t = viaHandlers(tree);
+  const call = (channel, ...args) => tree.handlers[channel]({}, ...args);
+  const advance = () => tree.db.getBalanceTotals(FAR).advance;
+  const cash = () => tree.db.getCashStats(...WIDE).total;
+  const pairs = [];
+
+  // An older version opened the upgraded database and wrote payments without links
+  const old = await t.addStudent('Стара версія', 0, PRICE);
+  await t.pay(old, 1);
+  await t.pay(old, 1);
+  await t.adjust(old, -1);
+  const written = lastPayment(tree);
+  tree.raw
+    .prepare('UPDATE payment_bundles SET history_id = NULL, refund_of = NULL WHERE history_id >= ?')
+    .run(written - 1);
+  tree.db.close();
+  tree.db.initDatabase();
+  require(path.join(tree.mainDir, 'actions.js')).init(tree.db.connection());
+  const rows = tree.db.getBalanceHistory(...WIDE);
+  pairs.push([
+    'оплаты, записанные старой версией после обновления, связаны заново',
+    rows.length === 3 && rows.every((r) => r.has_money) && ledgerProblems(tree).length === 0,
+  ]);
+  pairs.push([
+    'каждая строка со своими деньгами',
+    rows.every((r) => tree.db.getPayment(r.id).bundles.length === 1),
+  ]);
+
+  const gone = await t.addStudent('Видалений', 5, PRICE);
+  const goneId = lastPayment(tree);
+  const ids = await given(t, gone, 2, 5);
+  await t.adjust(gone, -1);
+  await t.removeStudent(gone, false);
+  await call('db:edit-payment', goneId, { amount: 300000 });
+  pairs.push([
+    'возврат, потом удаление ученика: 3000 - 500 делятся на 4 урока по 625',
+    tree.raw.prepare('SELECT price FROM lessons WHERE id = ?').get(ids[0]).price === 62500,
+  ]);
+  const moved = await t.attempt(() =>
+    call('db:update-lesson', ids[0], { datetime: FAR, is_completed: 0 }),
+  );
+  pairs.push(['урок удалённого ученика нельзя вернуть в запланированные', moved !== null]);
+  const [paid, open] = [cash(), advance()];
+  await t.remove(ids[1]);
+  pairs.push([
+    'урок удалённого ученика удалён: деньги остались доходом, а не вечным авансом',
+    cash() === paid && advance() === open,
+  ]);
+
+  const hand = await t.addStudent('Старий баланс', 0, PRICE);
+  tree.raw.prepare('UPDATE students SET balance = 1 WHERE id = ?').run(hand);
+  const soon = new Date(Date.now() + 864e5).toISOString();
+  const later = new Date(Date.now() + 2 * 864e5).toISOString();
+  const planned = [await t.addLesson(hand, soon), await t.addLesson(hand, later)];
+  pairs.push([
+    'баланс без денег покрывает следующий урок, но не второй',
+    planned.map((id) => tree.db.getPriceDetails(id).state).join() === 'handPaid,ahead',
+  ]);
+  tree.raw.prepare('UPDATE students SET balance = 0 WHERE id = ?').run(hand);
+
+  const night = new Date(2031, 0, 5, 1, 10).toISOString();
+  await t.pay(hand, 1);
+  await t.addLesson(hand, night, { isCompleted: true });
+  const days = tree.db.getEarningsByDay('2031-01-01T00:00:00.000Z', '2031-02-01T00:00:00.000Z');
+  pairs.push(['урок в 01:10 попадает в свой день', days.map((d) => d.day).join() === '2031-01-05']);
+
+  await t.pay(hand, 3000000, 100);
+  const started = Date.now();
+  tree.db.getLessons(...WIDE);
+  pairs.push(['опечатка в количестве не вешает календарь', Date.now() - started < 200]);
+
+  const problems = ledgerProblems(tree);
+  pairs.push([`учёт сходится${problems.map((x) => `\n      ${x}`).join('')}`, !problems.length]);
+  return pairs;
+}
+
 /** Random actions in random order: the ledger has to add up after each one. */
 async function checkRandom(tree) {
   const t = viaHandlers(tree);
@@ -1426,6 +1507,12 @@ async function checkRandom(tree) {
         isTaxExempt: random(2) === 0,
       }),
     () => call('db:delete-payment', pick(payments()).id),
+    async () => {
+      if (random(8) > 0) return;
+      const i = random(students.length);
+      await t.removeStudent(students[i], random(2) === 0);
+      students[i] = await t.addStudent(`Н${++slot}`, random(4), 30001);
+    },
   ];
   for (let i = 0; i < 1500; i++) {
     const error = await t.attempt(pick(steps));
@@ -1438,7 +1525,7 @@ async function checkRandom(tree) {
 }
 
 /** Checks of channels an older tree may not have. */
-const PAYMENT_CHECKS = new Set([checkExactPrices, checkPaymentChanges, checkRandom]);
+const PAYMENT_CHECKS = new Set([checkExactPrices, checkPaymentChanges, checkEdges, checkRandom]);
 
 async function main() {
   const args = process.argv.slice(2);
@@ -1475,6 +1562,7 @@ async function main() {
     ['перенос проведённого урока с телефона', checkMoveHeld],
     ['точные цены: старые долги, копейки, ожидаемая цена', checkExactPrices],
     ['правка, удаление и корректировки оплат', checkPaymentChanges],
+    ['редкие случаи', checkEdges],
     ['случайные действия с деньгами', checkRandom],
   ];
   for (const [title, check] of checks) {

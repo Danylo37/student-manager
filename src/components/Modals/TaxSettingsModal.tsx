@@ -51,7 +51,11 @@ function TaxSettingsModal() {
   const handleSave = async () => {
     if (saving) return;
 
-    const esvFixed = esvType === 'fixed' ? (parseInputToKopiyky(esvFixedStr) ?? 0) : 0;
+    const esvFixed = esvType === 'fixed' ? parseInputToKopiyky(esvFixedStr) : 0;
+    if (esvFixed === null) {
+      showToast('Введіть коректну суму ЄСВ', 'error');
+      return;
+    }
     if (esvType === 'fixed' && !esvSince) {
       showToast('Вкажіть місяць, з якого рахувати ЄСВ', 'error');
       return;

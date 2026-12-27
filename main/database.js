@@ -68,7 +68,7 @@ function initDatabase(beforeSchema) {
     if (db.pragma('user_version', { simple: true }) < LEDGER_VERSION) {
       runLedgerRebuild();
     }
-    if (db.pragma('user_version', { simple: true }) < PAYMENT_LINKS_VERSION) linkPayments();
+    if (db.prepare('SELECT 1 FROM payment_bundles WHERE history_id IS NULL').get()) linkPayments();
 
     logger.info('Database initialized successfully');
     return db;
@@ -432,9 +432,9 @@ function rebuildStudentLedger(studentId) {
 // History rows and the money behind them used to be written side by side without
 // a link. They were written together, so the same student, the same direction and
 // the same moment find the pair. Money left without a row gets one: the list of
-// payments must add up to the cash.
+// payments must add up to the cash. An older version can still open an upgraded
+// database and write such rows, so every start looks for them.
 
-const PAYMENT_LINKS_VERSION = 4;
 const SAME_MOMENT_SECONDS = 5;
 
 function linkPayments() {
@@ -445,7 +445,15 @@ function linkPayments() {
       const free = db
         .prepare(`SELECT *, ${seconds} FROM payment_bundles WHERE history_id IS NULL ORDER BY id`)
         .all();
-      const rows = db.prepare(`SELECT *, ${seconds} FROM balance_history ORDER BY id`).all();
+      const rows = db
+        .prepare(
+          `
+        SELECT *, ${seconds} FROM balance_history
+        WHERE id NOT IN (SELECT history_id FROM payment_bundles WHERE history_id IS NOT NULL)
+        ORDER BY id
+      `,
+        )
+        .all();
       const take = (row, bundles) => {
         for (const bundle of bundles) {
           setHistory.run(row.id, bundle.id);
@@ -495,7 +503,6 @@ function linkPayments() {
       }
 
       linkOldRefunds();
-      db.pragma(`user_version = ${PAYMENT_LINKS_VERSION}`);
       logger.info('Payments linked to their history', { rows: rows.length, added: free.length });
     })();
   } catch (error) {
@@ -1142,11 +1149,20 @@ function getPayment(historyId) {
 const getRefundsOf = (bundleId) =>
   db.prepare('SELECT * FROM payment_bundles WHERE refund_of = ?').all(bundleId);
 
-/** A deleted student's open slots were closed with no refund: the money stayed as income. */
-const closedWithoutRefund = (bundle) =>
-  bundle.student_id === null &&
-  bundle.lessons_cancelled > 0 &&
-  getRefundsOf(bundle.id).length === 0;
+/**
+ * What was given back from a payment. The slots a deleted student left open are
+ * closed too, but that money stayed as income, so only the refunds count there.
+ */
+function getRefunded(bundle) {
+  if (bundle.student_id !== null) {
+    return { lessons: bundle.lessons_cancelled, amount: bundle.amount_cancelled };
+  }
+  const refunds = getRefundsOf(bundle.id);
+  return {
+    lessons: -refunds.reduce((sum, refund) => sum + refund.lessons_count, 0),
+    amount: -refunds.reduce((sum, refund) => sum + refund.total_price, 0),
+  };
+}
 
 /**
  * Split the new amount of a payment over its bundles in the proportion they had.
@@ -1155,16 +1171,11 @@ const closedWithoutRefund = (bundle) =>
 function setPaymentAmount(bundles, amount) {
   const open = bundles
     .map((bundle) => {
-      const closed = closedWithoutRefund(bundle);
-      return {
-        bundle,
-        closed,
-        refunded: closed ? 0 : bundle.amount_cancelled,
-        slots: bundle.lessons_count - (closed ? 0 : bundle.lessons_cancelled),
-      };
+      const back = getRefunded(bundle);
+      return { bundle, refunded: back.amount, slots: bundle.lessons_count - back.lessons };
     })
     .filter(({ slots }) => slots > 0);
-  const refunded = bundles.reduce((sum, b) => sum + b.amount_cancelled, 0);
+  const refunded = bundles.reduce((sum, b) => sum + getRefunded(b).amount, 0);
   const change = amount - bundles.reduce((sum, b) => sum + b.total_price, 0);
   if (open.length === 0) throw new Rejection(REASON.fullyRefunded);
   const before = open.reduce((sum, o) => sum + o.bundle.total_price - o.refunded, 0);
@@ -1173,7 +1184,7 @@ function setPaymentAmount(bundles, amount) {
 
   const slots = open.reduce((sum, o) => sum + o.slots, 0);
   let left = after;
-  open.forEach(({ bundle, closed, refunded: back, slots: n }, index) => {
+  open.forEach(({ bundle, refunded: back, slots: n }, index) => {
     const share =
       index === open.length - 1
         ? left
@@ -1185,7 +1196,7 @@ function setPaymentAmount(bundles, amount) {
       back + share,
       bundle.id,
     );
-    repriceLessons(bundle.id, share, n, closed);
+    repriceLessons(bundle, share, n);
   });
 }
 
@@ -1197,10 +1208,10 @@ function setCorrectionAmount(historyId, amount) {
 }
 
 /** Lessons paid from a bundle whose money changed cost their share of the new amount. */
-function repriceLessons(bundleId, amount, slots, closed) {
+function repriceLessons(bundle, amount, slots) {
   const lessons = db
     .prepare('SELECT id FROM lessons WHERE payment_bundle_id = ? ORDER BY datetime ASC, id ASC')
-    .all(bundleId);
+    .all(bundle.id);
   const setPrice = db.prepare('UPDATE lessons SET price = ? WHERE id = ?');
   let left = amount;
   lessons.forEach(({ id }, index) => {
@@ -1208,8 +1219,12 @@ function repriceLessons(bundleId, amount, slots, closed) {
     setPrice.run(price, id);
     left -= price;
   });
-  if (closed) {
-    db.prepare('UPDATE payment_bundles SET amount_cancelled = ? WHERE id = ?').run(left, bundleId);
+  // Nobody is left to use the rest of a deleted student's payment
+  if (bundle.student_id === null) {
+    db.prepare('UPDATE payment_bundles SET amount_cancelled = ? WHERE id = ?').run(
+      getRefunded(bundle).amount + left,
+      bundle.id,
+    );
   }
 }
 
@@ -1253,8 +1268,7 @@ function deletePayment({ id, student_id: studentId, bundles }) {
     'UPDATE lessons SET is_paid = 0, price = ?, payment_bundle_id = NULL WHERE id = ?',
   );
   for (const bundle of bundles) {
-    const cancelled = bundle.lessons_cancelled > 0 && !closedWithoutRefund(bundle);
-    if (cancelled || getRefundsOf(bundle.id).length > 0) throw new Rejection(REASON.hasRefund);
+    if (getRefunded(bundle).lessons > 0) throw new Rejection(REASON.hasRefund);
     const lessons = db
       .prepare('SELECT id, datetime, price FROM lessons WHERE payment_bundle_id = ?')
       .all(bundle.id);
@@ -1280,7 +1294,7 @@ function deleteRefund({ id, student_id: studentId, bundles }) {
     ).run(bundle.lessons_count, bundle.total_price, bundle.refund_of);
     const paid = getBundle(bundle.refund_of);
     const slots = paid.lessons_count - paid.lessons_cancelled;
-    repriceLessons(paid.id, paid.total_price - paid.amount_cancelled, slots, false);
+    repriceLessons(paid, paid.total_price - paid.amount_cancelled, slots);
   }
   removePaymentRows(id);
 }
@@ -1560,10 +1574,10 @@ function getEarningsByDay(startDate, endDate) {
   return db
     .prepare(
       `
-    SELECT DATE(datetime) AS day, SUM(price) AS total, COUNT(*) AS count
+    SELECT DATE(datetime, 'localtime') AS day, SUM(price) AS total, COUNT(*) AS count
     FROM lessons
     WHERE ${IS_INCOME()} AND datetime >= ? AND datetime < ?
-    GROUP BY DATE(datetime)
+    GROUP BY day
     ORDER BY day ASC
   `,
     )
@@ -1623,10 +1637,20 @@ function getLessons(startDate, endDate) {
 
 /**
  * What the scheduled lessons of a student will cost: they take the open slots in
- * the order they are held, the oldest payment first, then go at today's price.
- * @returns {Map<number, {price: number|null, bundleId: number|null}>} by lesson id
+ * the order they are held, the oldest payment first, then go at today's price. The
+ * balance an older version wrote by hand has no payment but covers lessons as well.
+ * @returns {Map<number, {price: number|null, bundleId: number|null, isHandPaid?: boolean}>}
+ *   by lesson id
  */
 function getExpectedPrices(studentId) {
+  const lessons = db
+    .prepare(
+      `
+    SELECT id FROM lessons WHERE student_id = ? AND is_completed = 0 AND is_trial = 0
+    ORDER BY datetime ASC, id ASC
+  `,
+    )
+    .all(studentId);
   const slots = [];
   const bundles = db
     .prepare(
@@ -1639,22 +1663,20 @@ function getExpectedPrices(studentId) {
   for (const bundle of bundles) {
     let left = freeAmount(bundle);
     let open = bundle.lessons_count - bundle.lessons_cancelled - bundle.lessons_used;
-    for (; open > 0; open--) {
+    for (; open > 0 && slots.length < lessons.length; open--) {
       const price = Math.floor(left / open);
       slots.push({ price, bundleId: bundle.id });
       left -= price;
     }
   }
-  const current = getStudentCurrentPrice(studentId)?.price ?? null;
-  const lessons = db
-    .prepare(
-      `
-    SELECT id FROM lessons WHERE student_id = ? AND is_completed = 0 AND is_trial = 0
-    ORDER BY datetime ASC, id ASC
-  `,
-    )
-    .all(studentId);
-  return new Map(lessons.map(({ id }, i) => [id, slots[i] ?? { price: current, bundleId: null }]));
+  const price = getStudentCurrentPrice(studentId)?.price ?? null;
+  const { balance } = getStudentById(studentId);
+  return new Map(
+    lessons.map(({ id }, i) => [
+      id,
+      slots[i] ?? { price, bundleId: null, isHandPaid: i < balance },
+    ]),
+  );
 }
 
 /**
@@ -1669,8 +1691,8 @@ function getPriceDetails(lessonId) {
   if (lesson.is_trial) return { price: 0, state: 'trial', payment: null, priceSince: null };
 
   const held = !!lesson.is_completed;
-  const { price, bundleId } = held
-    ? { price: lesson.price, bundleId: lesson.payment_bundle_id }
+  const { price, bundleId, isHandPaid } = held
+    ? { price: lesson.price, bundleId: lesson.payment_bundle_id, isHandPaid: !!lesson.is_paid }
     : (getExpectedPrices(lesson.student_id).get(lessonId) ?? { price: null, bundleId: null });
 
   if (bundleId !== null) {
@@ -1685,7 +1707,7 @@ function getPriceDetails(lessonId) {
   const covers = from && (!held || from <= new Date(lesson.datetime));
   return {
     price,
-    state: held ? (lesson.is_paid ? 'handPaid' : 'debt') : 'ahead',
+    state: isHandPaid ? 'handPaid' : held ? 'debt' : 'ahead',
     payment: null,
     priceSince: covers ? from.toISOString() : null,
   };
@@ -1802,6 +1824,8 @@ function updateLesson(lessonId, updates) {
     // Back to a scheduled lesson: the money it took goes back to the payment,
     // and the freed slot straight to the oldest lesson still waiting for one.
     if (!completed && current.is_completed) {
+      // It would lose its price, and nobody is left to take it again
+      if (!current.student_id && !current.is_trial) throw new Rejection(REASON.studentDeleted);
       if (current.payment_bundle_id) {
         db.prepare('UPDATE lessons SET payment_bundle_id = NULL WHERE id = ?').run(lessonId);
         returnLessonToBundle(current.payment_bundle_id);
@@ -1898,7 +1922,16 @@ function deleteLesson(lessonId) {
     if (lesson.student_id) updateStudentBalance(lesson.student_id, 1);
     // Return the lesson to its payment bundle, and hand the freed slot straight
     // to the oldest lesson still waiting for one
-    if (lesson.payment_bundle_id) {
+    if (lesson.payment_bundle_id && !lesson.student_id) {
+      // Nobody is left to use the slot: it is closed and the money stays as income
+      db.prepare(
+        `
+        UPDATE payment_bundles SET lessons_used = lessons_used - 1,
+          lessons_cancelled = lessons_cancelled + 1, amount_cancelled = amount_cancelled + ?
+        WHERE id = ?
+      `,
+      ).run(lesson.price, lesson.payment_bundle_id);
+    } else if (lesson.payment_bundle_id) {
       returnLessonToBundle(lesson.payment_bundle_id);
       markOldestUnpaidLessonsAsPaid(lesson.student_id, 1);
     }

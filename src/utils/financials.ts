@@ -85,8 +85,10 @@ export function calculateNetEarnings(
 
   const multiplier = months ?? fallbackMultiplier[period];
   const fixedTaxAmount = Math.round(fixedMonthlyKopiyky * multiplier);
-  const singleTaxAmount = Math.round((taxableKopiyky * singleRate) / 100);
-  const militaryTaxAmount = Math.round((taxableKopiyky * militaryRate) / 100);
+  // Refunds and corrections can outweigh the income, but a tax is never negative
+  const base = Math.max(0, taxableKopiyky);
+  const singleTaxAmount = Math.round((base * singleRate) / 100);
+  const militaryTaxAmount = Math.round((base * militaryRate) / 100);
   const percentageTaxAmount = singleTaxAmount + militaryTaxAmount;
   const taxTotal = fixedTaxAmount + percentageTaxAmount;
   const net = Math.max(0, grossKopiyky - taxTotal);
@@ -313,9 +315,11 @@ export function formatChange(
 ): { text: string; positive: boolean; neutral: boolean } {
   if (previous === 0) {
     if (current === 0) return { text: '—', positive: false, neutral: true };
-    return { text: '+100%', positive: true, neutral: false };
+    return current > 0
+      ? { text: '+100%', positive: true, neutral: false }
+      : { text: '-100%', positive: false, neutral: false };
   }
-  const pct = Math.round(((current - previous) / previous) * 100);
+  const pct = Math.round(((current - previous) / Math.abs(previous)) * 100);
   return { text: `${pct >= 0 ? '+' : ''}${pct}%`, positive: pct >= 0, neutral: false };
 }
 

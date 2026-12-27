@@ -1,13 +1,11 @@
 // KOPIYKY HELPERS
 // All monetary values in the DB and in IPC are INTEGER kopiyky (1 ₴ = 100 копійок).
 
-/** Parse user text input ("350", "350.50", "350,50") to kopiyky integer. Returns null if invalid. */
+/** Parse user text input ("350", "350,50", "1 400 ₴") to kopiyky integer. Returns null if invalid. */
 export function parseInputToKopiyky(str: string): number | null {
-  const cleaned = str.replace(',', '.').trim();
-  if (cleaned === '' || cleaned === '.') return null;
-  const value = parseFloat(cleaned);
-  if (isNaN(value) || value < 0) return null;
-  return Math.round(value * 100);
+  const cleaned = str.replace(/[\s₴]/g, '').replace(',', '.');
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
+  return Math.round(parseFloat(cleaned) * 100);
 }
 
 /** Convert kopiyky to a string suitable for <input> value ("350.50"). */

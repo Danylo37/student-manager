@@ -6,6 +6,7 @@ import { DatePickerInput, TimePickerInput } from '../common/DateTimePicker';
 import LessonPrice from '../common/LessonPrice';
 import { useNotification } from '../common/NotificationProvider';
 import { submitOnEnter } from '@/utils/keyboard';
+import { rejectionReason } from '@/utils/ipc';
 import Modal from './Modal';
 
 /**
@@ -74,7 +75,7 @@ function EditLessonModal() {
       showToast('Урок оновлено успішно!', 'success');
       closeModal('editLesson');
     } catch (err) {
-      setError('Помилка при оновленні уроку!');
+      setError(rejectionReason(err) ?? 'Помилка при оновленні уроку!');
       console.error(err);
     } finally {
       setLoading(false);
