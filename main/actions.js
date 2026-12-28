@@ -267,6 +267,52 @@ function addCorrection({ amount, paidAt, isTaxExempt = false, note = null }) {
   });
 }
 
+// TAXES
+
+const TAXES = ['single', 'military', 'esv'];
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const QUARTER = /^\d{4}-Q[1-4]$/;
+
+const isTaxAmounts = (amounts) =>
+  TAXES.every((tax) => Number.isInteger(amounts?.[tax]) && amounts[tax] >= 0);
+
+/** @param {number} value - percent, or kopiyky a month for ЄСВ; 0 switches the tax off */
+function setTaxRate(tax, month, value) {
+  const inRange = tax === 'esv' ? Number.isInteger(value) : value <= 100;
+  if (!TAXES.includes(tax) || !MONTH.test(month) || !(value >= 0) || !inRange) {
+    throw new Error(`malformed tax rate: ${tax} ${month} ${value}`);
+  }
+  transaction(() => db.setTaxRate(tax, month, value));
+}
+
+function deleteTaxRate(tax, month) {
+  transaction(() => db.deleteTaxRate(tax, month));
+}
+
+/** Mark a quarter as paid, or correct what it was marked with. */
+function saveTaxPayment(quarter, { paid, calculated, note = null }) {
+  if (!QUARTER.test(quarter) || !isTaxAmounts(paid) || !isTaxAmounts(calculated)) {
+    throw new Error(`malformed tax payment: ${quarter}`);
+  }
+  transaction(() => {
+    const before = db.getTaxPayment(quarter);
+    db.saveTaxPayment(quarter, { paid, calculated, note: cleanNote(note) });
+    const after = db.getTaxPayment(quarter);
+    const same =
+      before && before.note === after.note && TAXES.every((t) => before.paid[t] === after.paid[t]);
+    if (!same) db.recordTaxChange(quarter, before ? 'edit' : 'add', before, after);
+  });
+}
+
+function deleteTaxPayment(quarter) {
+  transaction(() => {
+    const before = db.getTaxPayment(quarter);
+    if (!before) return;
+    db.deleteTaxPayment(quarter);
+    db.recordTaxChange(quarter, 'delete', before, null);
+  });
+}
+
 // # LESSONS
 
 function addLesson(studentId, datetime, isCompleted, isTrial, studentName) {
@@ -321,6 +367,10 @@ module.exports = {
   editPayment,
   deletePayment,
   addCorrection,
+  setTaxRate,
+  deleteTaxRate,
+  saveTaxPayment,
+  deleteTaxPayment,
   addLesson,
   updateLesson,
   moveLesson,

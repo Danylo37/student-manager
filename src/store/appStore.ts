@@ -1,14 +1,6 @@
 import { create } from 'zustand';
 import { getWeekStart, getWeekRange } from '../utils/dateHelpers';
-import type {
-  Student,
-  Lesson,
-  TaxSettings,
-  AddLessonData,
-  Theme,
-  AppView,
-  AppState,
-} from '@/types';
+import type { Student, Lesson, AddLessonData, Theme, AppView, AppState } from '@/types';
 
 const useAppStore = create<AppState>((set, get) => ({
   // # State
@@ -52,7 +44,8 @@ const useAppStore = create<AppState>((set, get) => ({
   returnToStudentsList: false,
 
   theme: (localStorage.getItem('theme') as Theme) || 'default',
-  taxSettings: null,
+  taxRates: [],
+  taxPayments: [],
   syncStatus: null,
 
   // # Students
@@ -209,20 +202,38 @@ const useAppStore = create<AppState>((set, get) => ({
     return created;
   },
 
-  // # Tax settings
+  // Taxes
 
-  loadTaxSettings: async () => {
+  loadTaxes: async () => {
     try {
-      const taxSettings = await window.electron.getTaxSettings();
-      set({ taxSettings });
+      const [taxRates, taxPayments] = await Promise.all([
+        window.electron.getTaxRates(),
+        window.electron.getTaxPayments(),
+      ]);
+      set({ taxRates, taxPayments });
     } catch (error) {
-      console.error('Failed to load tax settings:', error);
+      console.error('Failed to load taxes:', error);
     }
   },
 
-  saveTaxSettings: async (settings: Omit<TaxSettings, 'id' | 'updated_at'>) => {
-    await window.electron.saveTaxSettings(settings);
-    await get().loadTaxSettings();
+  setTaxRate: async (tax, month, value) => {
+    await window.electron.setTaxRate(tax, month, value);
+    await get().loadTaxes();
+  },
+
+  deleteTaxRate: async (tax, month) => {
+    await window.electron.deleteTaxRate(tax, month);
+    await get().loadTaxes();
+  },
+
+  saveTaxPayment: async (quarter, payment) => {
+    await window.electron.saveTaxPayment(quarter, payment);
+    await get().loadTaxes();
+  },
+
+  deleteTaxPayment: async (quarter) => {
+    await window.electron.deleteTaxPayment(quarter);
+    await get().loadTaxes();
   },
 
   // # Cloud sync
@@ -290,7 +301,7 @@ const useAppStore = create<AppState>((set, get) => ({
 
   initialize: async () => {
     await get().syncLessons();
-    await Promise.all([get().loadStudents(), get().loadLessons(), get().loadTaxSettings()]);
+    await Promise.all([get().loadStudents(), get().loadLessons(), get().loadTaxes()]);
   },
 
   toggleTheme: () => {

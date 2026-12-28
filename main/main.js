@@ -156,9 +156,15 @@ function registerIpcHandlers() {
   handle('db:toggle-discount-active', (_, id) => db.toggleDiscountActive(id));
   handle('db:get-payment-quote', (_, studentId, count) => db.quotePayment(studentId, count));
 
-  // # Tax settings
-  handle('db:get-tax-settings', () => db.getTaxSettings());
-  handle('db:save-tax-settings', (_, s) => db.saveTaxSettings(s));
+  // Taxes
+  handle('db:get-tax-rates', () => db.getTaxRates());
+  handle('db:set-tax-rate', (_, tax, month, value) => actions.setTaxRate(tax, month, value));
+  handle('db:delete-tax-rate', (_, tax, month) => actions.deleteTaxRate(tax, month));
+  handle('db:get-taxable-by-month', (_, s, e) => db.getTaxableByMonth(s, e));
+  handle('db:get-tax-payments', () => db.getTaxPayments());
+  handle('db:save-tax-payment', (_, quarter, payment) => actions.saveTaxPayment(quarter, payment));
+  handle('db:delete-tax-payment', (_, quarter) => actions.deleteTaxPayment(quarter));
+  handle('db:get-tax-changes', () => db.getTaxChanges());
 
   // # Financial stats
   handle('db:get-earnings-stats', (_, s, e) => db.getEarningsStats(s, e));

@@ -1,90 +1,223 @@
-import { useState, useEffect } from 'react';
-import { format } from 'date-fns';
+import { useState } from 'react';
 import useAppStore from '@/store/appStore';
 import { MonthPickerInput } from '../common/DateTimePicker';
 import { useNotification } from '../common/NotificationProvider';
-import {
-  parseInputToKopiyky,
-  kopiykyToInput,
-  parseDay,
-  DEFAULT_SINGLE_TAX_RATE,
-  DEFAULT_MILITARY_TAX_RATE,
-} from '@/utils/financials';
+import { formatUAH, kopiykyToInput, parseInputToKopiyky } from '@/utils/financials';
+import { formatDate } from '@/utils/dateHelpers';
 import { submitOnEnter } from '@/utils/keyboard';
+import { FIRST_MONTH, monthOf, monthStart, nextMonth, rateAt, TAXES } from '@/utils/taxes';
 import Modal from './Modal';
-import type { TaxSettings } from '@/types';
+import type { TaxKind } from '@/types';
 
-function TaxSettingsModal() {
-  const isOpen = useAppStore((s) => s.modals.taxSettings);
-  const closeModal = useAppStore((s) => s.closeModal);
-  const taxSettings = useAppStore((s) => s.taxSettings);
-  const saveTaxSettings = useAppStore((s) => s.saveTaxSettings);
-  const { showToast } = useNotification();
+const HINTS: Record<TaxKind, string> = {
+  single: '5% від доходу: ставка для ФОП 3 групи без ПДВ.',
+  military: '1% від доходу для ФОП 3 групи.',
+  esv: 'Щомісяця, навіть без уроків. Мінімум: 22% від мінімальної зарплати.',
+};
 
-  const [esvType, setEsvType] = useState<'none' | 'fixed'>('none');
-  const [esvFixedStr, setEsvFixedStr] = useState('');
-  const [esvSince, setEsvSince] = useState<Date | null>(null);
-  const [singleEnabled, setSingleEnabled] = useState(false);
-  const [singleRateStr, setSingleRateStr] = useState(String(DEFAULT_SINGLE_TAX_RATE));
-  const [militaryEnabled, setMilitaryEnabled] = useState(false);
-  const [militaryRateStr, setMilitaryRateStr] = useState(String(DEFAULT_MILITARY_TAX_RATE));
+const DEFAULT_VALUE: Record<TaxKind, string> = { single: '5', military: '1', esv: '' };
+
+const fieldClass =
+  'px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent';
+
+const formatRate = (tax: TaxKind, value: number) => {
+  if (value === 0) return 'не сплачую';
+  return tax === 'esv' ? `${formatUAH(value)} на місяць` : `${String(value).replace('.', ',')}%`;
+};
+
+const monthGenitive = (month: string) => formatDate(monthStart(month), 'MMMM yyyy');
+
+function parseRate(tax: TaxKind, str: string): number | null {
+  if (tax === 'esv') return parseInputToKopiyky(str) || null;
+  const cleaned = str.replace(/[\s%]/g, '').replace(',', '.');
+  const value = /^\d+(\.\d+)?$/.test(cleaned) ? Number(cleaned) : 0;
+  return value > 0 && value <= 100 ? value : null;
+}
+
+function TaxSection({ tax, label }: { tax: TaxKind; label: string }) {
+  const taxRates = useAppStore((s) => s.taxRates);
+  const setTaxRate = useAppStore((s) => s.setTaxRate);
+  const deleteTaxRate = useAppStore((s) => s.deleteTaxRate);
+  const { showToast, showConfirm } = useNotification();
+
+  const [form, setForm] = useState<'rate' | 'off' | null>(null);
+  const [valueStr, setValueStr] = useState('');
+  const [month, setMonth] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (taxSettings && isOpen) {
-      setEsvType(taxSettings.esv_type as 'none' | 'fixed');
-      setEsvFixedStr(taxSettings.esv_fixed > 0 ? kopiykyToInput(taxSettings.esv_fixed) : '');
-      setEsvSince(taxSettings.esv_since ? parseDay(taxSettings.esv_since) : null);
-      setSingleEnabled(!!taxSettings.single_tax_enabled);
-      setSingleRateStr(String(taxSettings.single_tax_rate ?? DEFAULT_SINGLE_TAX_RATE));
-      setMilitaryEnabled(!!taxSettings.military_tax_enabled);
-      setMilitaryRateStr(String(taxSettings.military_tax_rate ?? DEFAULT_MILITARY_TAX_RATE));
-    }
-  }, [taxSettings, isOpen]);
+  const thisMonth = monthOf(new Date());
+  const current = rateAt(taxRates, tax, thisMonth);
+  const rows = taxRates.filter((r) => r.tax === tax);
 
-  // ЄСВ counts from the month it is switched on, unless another month is picked
-  const chooseEsvType = (type: 'none' | 'fixed') => {
-    setEsvType(type);
-    if (type === 'fixed' && !esvSince) setEsvSince(new Date());
+  // Off is picked by the last month that is paid, so it starts a month later
+  const from = month && (form === 'off' ? nextMonth(month) : monthOf(month));
+  const following = from ? rows.find((r) => r.month > from) : undefined;
+
+  const open = (next: 'rate' | 'off') => {
+    setForm(next);
+    setMonth(new Date());
+    if (!current) setValueStr(DEFAULT_VALUE[tax]);
+    else setValueStr(tax === 'esv' ? kopiykyToInput(current) : String(current));
   };
 
-  const handleSave = async () => {
+  const save = async () => {
     if (saving) return;
-
-    const esvFixed = esvType === 'fixed' ? parseInputToKopiyky(esvFixedStr) : 0;
-    if (esvFixed === null) {
-      showToast('Введіть коректну суму ЄСВ', 'error');
+    const value = form === 'off' ? 0 : parseRate(tax, valueStr);
+    if (value === null) {
+      showToast(tax === 'esv' ? 'Введіть коректну суму' : 'Введіть коректний відсоток', 'error');
       return;
     }
-    if (esvType === 'fixed' && !esvSince) {
-      showToast('Вкажіть місяць, з якого рахувати ЄСВ', 'error');
+    if (!from) {
+      showToast('Вкажіть місяць', 'error');
       return;
     }
-
-    const singleRate = parseFloat(singleRateStr.replace(',', '.')) || 0;
-    const militaryRate = parseFloat(militaryRateStr.replace(',', '.')) || 0;
-
-    const settings: Omit<TaxSettings, 'id' | 'updated_at'> = {
-      esv_type: esvType,
-      esv_fixed: esvFixed,
-      esv_since: esvType === 'fixed' && esvSince ? format(esvSince, 'yyyy-MM-01') : null,
-      single_tax_enabled: singleEnabled ? 1 : 0,
-      single_tax_rate: singleRate,
-      military_tax_enabled: militaryEnabled ? 1 : 0,
-      military_tax_rate: militaryRate,
-    };
-
     setSaving(true);
     try {
-      await saveTaxSettings(settings);
-      showToast('Налаштування збережено!', 'success');
-      closeModal('taxSettings');
+      await setTaxRate(tax, from, value);
+      showToast('Збережено', 'success');
+      setForm(null);
     } catch {
       showToast('Помилка при збереженні!', 'error');
     } finally {
       setSaving(false);
     }
   };
+
+  const remove = async (rowMonth: string) => {
+    const confirmed = await showConfirm({
+      title: 'Прибрати зміну?',
+      message:
+        'Місяці, де вона діяла, рахуватимуться за попередньою ставкою. Сплачені квартали не зміняться.',
+      confirmLabel: 'Прибрати',
+      cancelLabel: 'Скасувати',
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await deleteTaxRate(tax, rowMonth);
+    } catch {
+      showToast('Помилка при збереженні!', 'error');
+    }
+  };
+
+  return (
+    <div className="border border-gray-200 rounded-lg p-4 space-y-3">
+      <div className="flex items-center gap-3">
+        <h3 className="font-semibold text-gray-800">{label}</h3>
+        <span className={`ml-auto text-sm ${current ? 'text-gray-800' : 'text-gray-400'}`}>
+          {formatRate(tax, current)}
+        </span>
+      </div>
+
+      {rows.length > 0 && (
+        <ul className="text-sm text-gray-600 space-y-1">
+          {rows.map((row) => (
+            <li key={row.month} className="flex items-center gap-2">
+              <span>
+                {row.month === FIRST_MONTH ? 'З самого початку' : `З ${monthGenitive(row.month)}`}:{' '}
+                {formatRate(tax, row.value)}
+              </span>
+              {row.month > thisMonth && (
+                <span className="text-xs text-blue-700 bg-blue-50 px-1.5 rounded">заплановано</span>
+              )}
+              <button
+                type="button"
+                onClick={() => void remove(row.month)}
+                title="Прибрати цю зміну"
+                className="ml-auto px-1 text-gray-400 hover:text-red-500"
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {form === null ? (
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => open('rate')}
+            className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg"
+          >
+            {current ? 'Змінити' : 'Сплачую'}
+          </button>
+          {current > 0 && (
+            <button
+              type="button"
+              onClick={() => open('off')}
+              className="px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg"
+            >
+              Більше не сплачую
+            </button>
+          )}
+        </div>
+      ) : (
+        <div
+          className="space-y-3 border-t border-gray-100 pt-3"
+          onKeyDown={submitOnEnter(() => void save())}
+        >
+          {form === 'rate' && (
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <span className="w-24">{tax === 'esv' ? 'Сума' : 'Ставка'}</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={valueStr}
+                onChange={(e) => setValueStr(e.target.value)}
+                onFocus={(e) => e.target.select()}
+                placeholder={tax === 'esv' ? '0.00' : '0'}
+                className={`w-40 ${fieldClass}`}
+                autoFocus
+              />
+              {tax === 'esv' ? '₴ на місяць' : '%'}
+            </div>
+          )}
+          <div className="flex items-center gap-2 text-sm text-gray-600">
+            <span className={form === 'off' ? '' : 'w-24'}>
+              {form === 'off' ? 'Останній місяць, за який сплачую' : 'Діє з'}
+            </span>
+            <MonthPickerInput value={month} onChange={setMonth} className={`w-40 ${fieldClass}`} />
+          </div>
+          {form === 'rate' && <p className="text-xs text-gray-400">{HINTS[tax]}</p>}
+          {from && from < thisMonth && (
+            <p className="text-xs text-amber-700">
+              Податки перерахуються з {monthGenitive(from)}, крім сплачених кварталів.
+            </p>
+          )}
+          {following && (
+            <p className="text-xs text-amber-700">
+              {form === 'off'
+                ? `Зміни після цього місяця буде прибрано, перша з них з ${monthGenitive(following.month)}.`
+                : `Діятиме до наступної зміни, вона з ${monthGenitive(following.month)}.`}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setForm(null)}
+              className="px-3 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+            >
+              Скасувати
+            </button>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving}
+              className="px-3 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium disabled:opacity-50"
+            >
+              Зберегти
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaxSettingsModal() {
+  const isOpen = useAppStore((s) => s.modals.taxSettings);
+  const closeModal = useAppStore((s) => s.closeModal);
 
   return (
     <Modal
@@ -93,129 +226,13 @@ function TaxSettingsModal() {
       title="Налаштування податків"
       size="sm"
     >
-      <div className="space-y-5" onKeyDown={submitOnEnter(() => void handleSave())}>
-        {/* Single tax (єдиний податок) */}
-        <div className="border border-gray-200 rounded-lg p-4 space-y-3">
-          <h3 className="font-semibold text-gray-800">Єдиний податок</h3>
-          <label className="flex items-center gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={singleEnabled}
-              onChange={(e) => setSingleEnabled(e.target.checked)}
-              className="w-4 h-4 rounded"
-            />
-            <span className="text-sm text-gray-700 flex-1">Сплачую єдиний податок</span>
-            {singleEnabled && (
-              <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={singleRateStr}
-                  onChange={(e) => setSingleRateStr(e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  className="w-20 px-2 py-1 border border-gray-300 rounded text-sm text-right focus:ring-2 focus:ring-blue-500"
-                />
-                <span className="text-gray-500 text-sm">%</span>
-              </div>
-            )}
-          </label>
-          <p className="text-xs text-gray-400">
-            {DEFAULT_SINGLE_TAX_RATE}% від доходу — ставка для ФОП 3 групи без ПДВ.
-          </p>
-        </div>
-
-        {/* ESV */}
-        <div className="border border-gray-200 rounded-lg p-4 space-y-3">
-          <h3 className="font-semibold text-gray-800">ЄСВ (Єдиний соціальний внесок)</h3>
-          <div className="flex gap-2">
-            {(['none', 'fixed'] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => chooseEsvType(v)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  esvType === v
-                    ? 'bg-blue-500 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                {v === 'none' ? 'Не сплачую' : 'Фіксована сума'}
-              </button>
-            ))}
-          </div>
-          {esvType === 'fixed' && (
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                inputMode="decimal"
-                value={esvFixedStr}
-                onChange={(e) => setEsvFixedStr(e.target.value)}
-                onFocus={(e) => e.target.select()}
-                className="w-36 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="0.00"
-              />
-              <span className="text-gray-600 text-sm">₴/місяць</span>
-            </div>
-          )}
-          {esvType === 'fixed' && (
-            <>
-              <div className="flex items-center gap-2">
-                <span className="text-gray-600 text-sm">Рахувати з</span>
-                <MonthPickerInput
-                  value={esvSince}
-                  onChange={setEsvSince}
-                  className="w-40 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-              <p className="text-xs text-gray-400">
-                ЄСВ нараховується щомісяця, навіть без уроків, починаючи з цього місяця.
-              </p>
-            </>
-          )}
-        </div>
-
-        {/* Military tax */}
-        <div className="border border-gray-200 rounded-lg p-4 space-y-3">
-          <h3 className="font-semibold text-gray-800">Військовий збір</h3>
-          <label className="flex items-center gap-3 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={militaryEnabled}
-              onChange={(e) => setMilitaryEnabled(e.target.checked)}
-              className="w-4 h-4 rounded"
-            />
-            <span className="text-sm text-gray-700 flex-1">Сплачую військовий збір</span>
-            {militaryEnabled && (
-              <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={militaryRateStr}
-                  onChange={(e) => setMilitaryRateStr(e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  className="w-20 px-2 py-1 border border-gray-300 rounded text-sm text-right focus:ring-2 focus:ring-blue-500"
-                />
-                <span className="text-gray-500 text-sm">%</span>
-              </div>
-            )}
-          </label>
-        </div>
-
-        <div className="flex gap-3 pt-1">
-          <button
-            onClick={() => closeModal('taxSettings')}
-            className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-            disabled={saving}
-          >
-            Скасувати
-          </button>
-          <button
-            onClick={handleSave}
-            className="flex-1 px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition-colors disabled:opacity-50"
-            disabled={saving}
-          >
-            {saving ? 'Збереження...' : 'Зберегти'}
-          </button>
-        </div>
+      <div className="space-y-4">
+        <p className="text-sm text-gray-500">
+          Кожна зміна діє з вибраного місяця, попередні місяці залишаються як були.
+        </p>
+        {TAXES.map(({ key, label }) => (
+          <TaxSection key={key} tax={key} label={label} />
+        ))}
       </div>
     </Modal>
   );

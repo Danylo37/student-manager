@@ -13,7 +13,8 @@ import {
 import useAppStore from '@/store/appStore';
 import useStudents from '@/hooks/useStudents';
 import { useNotification } from '../common/NotificationProvider';
-import { formatUAH, parseInputToKopiyky, kopiykyToInput, hasAnyTax } from '@/utils/financials';
+import { formatUAH, parseInputToKopiyky, kopiykyToInput } from '@/utils/financials';
+import { hasAnyTax } from '@/utils/taxes';
 import { submitOnEnter } from '@/utils/keyboard';
 import { rejectionReason } from '@/utils/ipc';
 import { lessonsWordUA } from '@shared/plural';
@@ -34,7 +35,7 @@ function StudentsListModal() {
   const { students, searchStudents, deleteStudent, updateBalance } = useStudents();
   const updateStudentName = useAppStore((s) => s.updateStudentName);
   const setStudentTaxExempt = useAppStore((s) => s.setStudentTaxExempt);
-  const taxSettings = useAppStore((s) => s.taxSettings);
+  const taxesOn = useAppStore((s) => hasAnyTax(s.taxRates));
   const { showToast, showConfirm, showChoice } = useNotification();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -186,7 +187,6 @@ function StudentsListModal() {
   };
 
   const filteredStudents = searchStudents(searchQuery);
-  const taxesOn = hasAnyTax(taxSettings);
 
   const buildActions = (student: Student): ActionMenuItem[] => [
     {

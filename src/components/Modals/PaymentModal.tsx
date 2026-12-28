@@ -3,9 +3,10 @@ import useAppStore from '@/store/appStore';
 import { useNotification } from '../common/NotificationProvider';
 import { DatePickerInput } from '../common/DateTimePicker';
 import PaymentChanges from '../Finance/PaymentChanges';
-import { formatUAH, hasAnyTax, kopiykyToInput, parseInputToKopiyky } from '@/utils/financials';
+import { formatUAH, kopiykyToInput, parseInputToKopiyky } from '@/utils/financials';
+import { hasAnyTax } from '@/utils/taxes';
 import { formatDate, isSameDayAs } from '@/utils/dateHelpers';
-import { pastQuarters, paymentMoment, signedLessons } from '@/utils/payments';
+import { paymentChangeRow, pastQuarters, paymentMoment, signedLessons } from '@/utils/payments';
 import { rejectionReason } from '@/utils/ipc';
 import Modal from './Modal';
 import type { BalanceHistoryEntry, PaymentChange } from '@/types';
@@ -19,7 +20,7 @@ interface PaymentModalProps {
 function PaymentModal({ payment, onClose }: PaymentModalProps) {
   const loadStudents = useAppStore((s) => s.loadStudents);
   const loadLessons = useAppStore((s) => s.loadLessons);
-  const taxesOn = useAppStore((s) => hasAnyTax(s.taxSettings));
+  const taxesOn = useAppStore((s) => hasAnyTax(s.taxRates));
   const { showToast, showConfirm } = useNotification();
 
   const isCorrection = !payment || payment.lessons === 0;
@@ -267,7 +268,11 @@ function PaymentModal({ payment, onClose }: PaymentModalProps) {
         {payment && (
           <div className="pt-2 border-t border-gray-100 text-xs text-gray-400">
             Записано {formatDate(new Date(payment.created_at), 'dd.MM.yyyy HH:mm')}
-            {changes.length > 0 && <PaymentChanges changes={changes} />}
+            {changes.length > 0 && (
+              <PaymentChanges
+                changes={changes.map((c) => ({ ...paymentChangeRow(c), title: null }))}
+              />
+            )}
           </div>
         )}
       </form>

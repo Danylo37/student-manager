@@ -3,12 +3,13 @@ import { History, Pencil, Plus, Search } from 'lucide-react';
 import useAppStore from '@/store/appStore';
 import { formatUAH, getDateRangeForPeriod } from '@/utils/financials';
 import { formatDate, formatTime } from '@/utils/dateHelpers';
-import { matchesPayment, signedLessons } from '@/utils/payments';
+import { matchesPayment, paymentChangeRow, signedLessons } from '@/utils/payments';
+import { taxChangeRow } from '@/utils/taxes';
 import { lessonsWordUA } from '@shared/plural';
 import Modal from '../Modals/Modal';
 import PaymentModal from '../Modals/PaymentModal';
 import PaymentChanges from './PaymentChanges';
-import type { BalanceHistoryEntry, PaymentChange } from '@/types';
+import type { BalanceHistoryEntry, ChangeRow } from '@/types';
 
 function PaymentRow({ entry, onOpen }: { entry: BalanceHistoryEntry; onOpen: () => void }) {
   const isCorrection = entry.lessons === 0;
@@ -60,7 +61,7 @@ function PaymentsHistory({ entries }: { entries: BalanceHistoryEntry[] }) {
   const [query, setQuery] = useState('');
   const [all, setAll] = useState<BalanceHistoryEntry[] | null>(null);
   const [opened, setOpened] = useState<BalanceHistoryEntry | 'correction' | null>(null);
-  const [changes, setChanges] = useState<PaymentChange[] | null>(null);
+  const [changes, setChanges] = useState<ChangeRow[] | null>(null);
 
   const searching = query.trim() !== '';
 
@@ -78,7 +79,15 @@ function PaymentsHistory({ entries }: { entries: BalanceHistoryEntry[] }) {
   const income = shown.reduce((sum, e) => sum + e.income, 0);
 
   const openChanges = async () => {
-    setChanges(await window.electron.getPaymentChanges());
+    const [payments, taxes] = await Promise.all([
+      window.electron.getPaymentChanges(),
+      window.electron.getTaxChanges(),
+    ]);
+    setChanges(
+      [...payments.map(paymentChangeRow), ...taxes.map(taxChangeRow)].sort((a, b) =>
+        b.created_at.localeCompare(a.created_at),
+      ),
+    );
   };
 
   return (
@@ -139,13 +148,13 @@ function PaymentsHistory({ entries }: { entries: BalanceHistoryEntry[] }) {
       <Modal
         isOpen={changes !== null}
         onClose={() => setChanges(null)}
-        title="Журнал змін оплат"
+        title="Журнал змін"
         size="md"
       >
         {changes?.length ? (
-          <PaymentChanges changes={changes} showName />
+          <PaymentChanges changes={changes} />
         ) : (
-          <p className="text-sm text-gray-500">Оплати ще не змінювали.</p>
+          <p className="text-sm text-gray-500">Оплати і податки ще не змінювали.</p>
         )}
       </Modal>
     </div>

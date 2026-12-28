@@ -82,24 +82,53 @@ export interface Discount {
   created_at: string;
 }
 
-/**
- * Tax settings — single row.
- * esv_type: 'none' | 'fixed'
- * esv_fixed: kopiyky/month
- * esv_since: YYYY-MM-DD, the first day of the month ЄСВ is counted from; null while it is off
- * single_tax_rate: percent (єдиний податок, 5.0 = 5% for ФОП group 3)
- * military_tax_rate: percent (e.g. 1.0 = 1%)
- */
-export interface TaxSettings {
-  id: 1;
-  esv_type: 'none' | 'fixed';
-  esv_fixed: number; // kopiyky/month
-  esv_since: string | null;
-  single_tax_enabled: number; // 0 | 1
-  single_tax_rate: number; // percent
-  military_tax_enabled: number; // 0 | 1
-  military_tax_rate: number; // percent
-  updated_at: string;
+export type TaxKind = 'single' | 'military' | 'esv';
+
+export type TaxAmounts = Record<TaxKind, number>; // kopiyky
+
+/** What a tax costs from a month on, until the next rate of the same tax. */
+export interface TaxRate {
+  tax: TaxKind;
+  month: string; // YYYY-MM
+  value: number; // percent, or kopiyky a month for ЄСВ; 0 = switched off
+}
+
+/** The base of the percentage taxes received in a month. */
+export interface MonthlyTaxable {
+  month: string; // YYYY-MM
+  taxable: number; // kopiyky
+}
+
+export interface TaxPaymentInput {
+  paid: TaxAmounts;
+  calculated: TaxAmounts;
+  note: string | null;
+}
+
+/** A quarter marked as paid, with what the app counted for it at that moment. */
+export interface TaxPayment extends TaxPaymentInput {
+  quarter: string; // YYYY-Q1 .. YYYY-Q4
+  created_at: string; // ISO (UTC)
+}
+
+type TaxPaymentState = Pick<TaxPayment, 'paid' | 'note'>;
+
+export interface TaxChange {
+  id: number;
+  quarter: string;
+  action: 'add' | 'edit' | 'delete';
+  before: TaxPaymentState | null;
+  after: TaxPaymentState | null;
+  created_at: string; // ISO (UTC)
+}
+
+/** A line of the change log, whatever was changed. */
+export interface ChangeRow {
+  key: string;
+  action: 'add' | 'edit' | 'delete';
+  created_at: string; // ISO (UTC)
+  title: string | null;
+  lines: string[];
 }
 
 export interface EarningsStats {
@@ -295,9 +324,16 @@ export interface ElectronAPI {
   toggleDiscountActive: (discountId: number) => Promise<void>;
   getPaymentQuote: (studentId: number, count: number) => Promise<PaymentQuote | null>;
 
-  // Tax settings
-  getTaxSettings: () => Promise<TaxSettings>;
-  saveTaxSettings: (settings: Omit<TaxSettings, 'id' | 'updated_at'>) => Promise<void>;
+  // Taxes
+  getTaxRates: () => Promise<TaxRate[]>;
+  setTaxRate: (tax: TaxKind, month: string, value: number) => Promise<void>;
+  deleteTaxRate: (tax: TaxKind, month: string) => Promise<void>;
+  getTaxableByMonth: (startDate: string, endDate: string) => Promise<MonthlyTaxable[]>;
+  getTaxPayments: () => Promise<TaxPayment[]>;
+  saveTaxPayment: (quarter: string, payment: TaxPaymentInput) => Promise<void>;
+  deleteTaxPayment: (quarter: string) => Promise<void>;
+  /** Newest first. */
+  getTaxChanges: () => Promise<TaxChange[]>;
 
   // Financial stats (totals in kopiyky)
   getEarningsStats: (startDate: string, endDate: string) => Promise<EarningsStats>;
@@ -476,7 +512,8 @@ export interface AppState {
   returnToStudentsList: boolean;
 
   theme: Theme;
-  taxSettings: TaxSettings | null;
+  taxRates: TaxRate[];
+  taxPayments: TaxPayment[];
   syncStatus: SyncStatus | null;
 
   // Actions — Students
@@ -526,9 +563,12 @@ export interface AppState {
   selectStudentForSchedule: (student: Student) => void;
   selectStudentForDiscounts: (student: Student) => void;
 
-  // Actions — Tax settings
-  loadTaxSettings: () => Promise<void>;
-  saveTaxSettings: (settings: Omit<TaxSettings, 'id' | 'updated_at'>) => Promise<void>;
+  // Actions — Taxes
+  loadTaxes: () => Promise<void>;
+  setTaxRate: (tax: TaxKind, month: string, value: number) => Promise<void>;
+  deleteTaxRate: (tax: TaxKind, month: string) => Promise<void>;
+  saveTaxPayment: (quarter: string, payment: TaxPaymentInput) => Promise<void>;
+  deleteTaxPayment: (quarter: string) => Promise<void>;
 
   // Actions — Cloud sync
   setSyncStatus: (status: SyncStatus) => void;

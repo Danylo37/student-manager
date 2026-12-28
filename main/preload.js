@@ -44,9 +44,16 @@ contextBridge.exposeInMainWorld('electron', {
   getPaymentQuote: (studentId, count) =>
     ipcRenderer.invoke('db:get-payment-quote', studentId, count),
 
-  // Tax settings
-  getTaxSettings: () => ipcRenderer.invoke('db:get-tax-settings'),
-  saveTaxSettings: (settings) => ipcRenderer.invoke('db:save-tax-settings', settings),
+  // Taxes
+  getTaxRates: () => ipcRenderer.invoke('db:get-tax-rates'),
+  setTaxRate: (tax, month, value) => ipcRenderer.invoke('db:set-tax-rate', tax, month, value),
+  deleteTaxRate: (tax, month) => ipcRenderer.invoke('db:delete-tax-rate', tax, month),
+  getTaxableByMonth: (startDate, endDate) =>
+    ipcRenderer.invoke('db:get-taxable-by-month', startDate, endDate),
+  getTaxPayments: () => ipcRenderer.invoke('db:get-tax-payments'),
+  saveTaxPayment: (quarter, payment) => ipcRenderer.invoke('db:save-tax-payment', quarter, payment),
+  deleteTaxPayment: (quarter) => ipcRenderer.invoke('db:delete-tax-payment', quarter),
+  getTaxChanges: () => ipcRenderer.invoke('db:get-tax-changes'),
 
   // Financial stats
   getEarningsStats: (startDate, endDate) =>

@@ -1,10 +1,7 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
-import { Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
 import useAppStore from '@/store/appStore';
 import {
-  calculateNetEarnings,
-  getFixedTaxMonths,
-  hasAnyTax,
   formatUAH,
   formatChange,
   getDateRangeForPeriod,
@@ -14,6 +11,18 @@ import {
   type EarningsPeriod,
   type DateRange,
 } from '@/utils/financials';
+import {
+  calculateTaxes,
+  describeAmounts,
+  monthOf,
+  netOf,
+  quarterLabel,
+  quarterOf,
+  rateAt,
+  sameAmounts,
+  TAXES,
+  totalOf,
+} from '@/utils/taxes';
 import type {
   EarningsStats,
   EarningsByDay,
@@ -21,10 +30,12 @@ import type {
   BalanceHistoryEntry,
   CashStats,
   BalanceTotals,
+  MonthlyTaxable,
 } from '@/types';
 import { monthsWordUA, lessonsWordUA } from '@shared/plural';
 import { isSameDayAs } from '@/utils/dateHelpers';
 import { DatePickerInput } from '../common/DateTimePicker';
+import TaxPaymentModal from '../Modals/TaxPaymentModal';
 import PaymentsHistory from './PaymentsHistory';
 
 // # Bar chart
@@ -65,12 +76,14 @@ function StatCard({
   sub,
   accent = false,
   change,
+  children,
 }: {
   label: string;
   value: string;
   sub?: string;
   accent?: boolean;
   change?: { text: string; positive: boolean; neutral: boolean };
+  children?: ReactNode;
 }) {
   return (
     <div
@@ -88,6 +101,7 @@ function StatCard({
           {change.text} vs попередній
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -209,7 +223,7 @@ function Collapsible({
 // # Income simulator
 function IncomeSimulator() {
   const students = useAppStore((s) => s.students);
-  const taxSettings = useAppStore((s) => s.taxSettings);
+  const taxRates = useAppStore((s) => s.taxRates);
   const [weeklyLessons, setWeeklyLessons] = useState<Record<number, number>>({});
   const [simulatedPrices, setSimulatedPrices] = useState<Record<number, string>>({});
   const [open, setOpen] = useState(false);
@@ -274,20 +288,14 @@ function IncomeSimulator() {
     }, 0),
   );
   const diff = simulatedMonthly - currentMonthly;
-  const { net: currentNet } = calculateNetEarnings(
-    currentMonthly,
-    taxSettings,
-    'month',
-    undefined,
-    currentTaxable,
-  );
-  const { net: simulatedNet } = calculateNetEarnings(
-    simulatedMonthly,
-    taxSettings,
-    'month',
-    undefined,
-    simulatedTaxable,
-  );
+  // A whole month by the rates of this one
+  const month = monthOf(new Date());
+  const thisMonth = { period: 'month' as const, ...getDateRangeForPeriod('month') };
+  const monthlyNet = (gross: number, taxable: number) =>
+    netOf(gross, calculateTaxes(taxRates, [{ month, taxable }], thisMonth));
+  const taxesOn = TAXES.some(({ key }) => rateAt(taxRates, key, month) > 0);
+  const currentNet = monthlyNet(currentMonthly, currentTaxable);
+  const simulatedNet = monthlyNet(simulatedMonthly, simulatedTaxable);
   const netDiff = simulatedNet - currentNet;
   const studentsWithData = students.filter((s) => s.current_price || weeklyLessons[s.id]);
 
@@ -369,7 +377,7 @@ function IncomeSimulator() {
               <div className="bg-gray-50 rounded-lg p-3">
                 <div className="text-xs text-gray-500 mb-1">Поточний дохід/місяць</div>
                 <div className="text-xl font-bold text-gray-800">{formatUAH(currentMonthly)}</div>
-                {taxSettings && (
+                {taxesOn && (
                   <div className="text-xs text-gray-400">нетто ≈ {formatUAH(currentNet)}</div>
                 )}
               </div>
@@ -388,7 +396,7 @@ function IncomeSimulator() {
                     </span>
                   )}
                 </div>
-                {taxSettings && (
+                {taxesOn && (
                   <div className="text-xs text-gray-400">
                     нетто ≈ {formatUAH(simulatedNet)}
                     {netDiff !== 0 && (
@@ -444,7 +452,8 @@ const PERIODS: { key: EarningsPeriod; label: string }[] = [
 
 function FinanceView() {
   const openModal = useAppStore((s) => s.openModal);
-  const taxSettings = useAppStore((s) => s.taxSettings);
+  const taxRates = useAppStore((s) => s.taxRates);
+  const taxPayments = useAppStore((s) => s.taxPayments);
   const dataVersion = useAppStore((s) => s.dataVersion);
 
   const [period, setPeriod] = useState<EarningsPeriod>('month');
@@ -463,6 +472,8 @@ function FinanceView() {
   const [prevCash, setPrevCash] = useState<CashStats | null>(null);
   const [cashByDay, setCashByDay] = useState<EarningsByDay[]>([]);
   const [cashByStudent, setCashByStudent] = useState<EarningsByStudent[]>([]);
+  const [taxable, setTaxable] = useState<MonthlyTaxable[]>([]);
+  const [payingTaxes, setPayingTaxes] = useState(false);
   const [openTotals, setOpenTotals] = useState<BalanceTotals>({ advance: 0, debt: 0 });
 
   // Reset offset when switching periods
@@ -490,22 +501,24 @@ function FinanceView() {
     try {
       const range = getActiveRange();
       const prevRange = getPrevRange();
-      const [s, byday, bystudent, ps, hist, c, cbyday, cbystudent, pc, totals] = await Promise.all([
-        window.electron.getEarningsStats(range.start, range.end),
-        window.electron.getEarningsByDay(range.start, range.end),
-        window.electron.getEarningsByStudent(range.start, range.end),
-        prevRange
-          ? window.electron.getEarningsStats(prevRange.start, prevRange.end)
-          : Promise.resolve(null),
-        window.electron.getBalanceHistory(range.start, range.end),
-        window.electron.getCashStats(range.start, range.end),
-        window.electron.getCashByDay(range.start, range.end),
-        window.electron.getCashByStudent(range.start, range.end),
-        prevRange
-          ? window.electron.getCashStats(prevRange.start, prevRange.end)
-          : Promise.resolve(null),
-        window.electron.getBalanceTotals(range.end),
-      ]);
+      const [s, byday, bystudent, ps, hist, c, cbyday, cbystudent, pc, totals, tax] =
+        await Promise.all([
+          window.electron.getEarningsStats(range.start, range.end),
+          window.electron.getEarningsByDay(range.start, range.end),
+          window.electron.getEarningsByStudent(range.start, range.end),
+          prevRange
+            ? window.electron.getEarningsStats(prevRange.start, prevRange.end)
+            : Promise.resolve(null),
+          window.electron.getBalanceHistory(range.start, range.end),
+          window.electron.getCashStats(range.start, range.end),
+          window.electron.getCashByDay(range.start, range.end),
+          window.electron.getCashByStudent(range.start, range.end),
+          prevRange
+            ? window.electron.getCashStats(prevRange.start, prevRange.end)
+            : Promise.resolve(null),
+          window.electron.getBalanceTotals(range.end),
+          window.electron.getTaxableByMonth(range.start, range.end),
+        ]);
       setStats(s);
       setByDay(byday);
       setByStudent(bystudent);
@@ -516,6 +529,7 @@ function FinanceView() {
       setCashByStudent(cbystudent);
       setPrevCash(pc);
       setOpenTotals(totals);
+      setTaxable(tax);
     } catch (e) {
       console.error(e);
     } finally {
@@ -530,12 +544,6 @@ function FinanceView() {
 
   const activeRange = getActiveRange();
 
-  // ЄСВ is due for every month since the one it was switched on in the settings,
-  // including months without lessons, but never before it or in the future.
-  const esvSince = taxSettings?.esv_since ?? null;
-  const esvSinceLabel = esvSince ? `${esvSince.slice(5, 7)}.${esvSince.slice(0, 4)}` : '';
-  const taxMonths = getFixedTaxMonths(period, esvSince, activeRange.start, activeRange.end);
-
   const isCash = basis === 'cash';
   const gross = (isCash ? cash?.total : stats?.total) ?? 0;
   const prevGross = (isCash ? prevCash?.total : prevStats?.total) ?? 0;
@@ -547,15 +555,24 @@ function FinanceView() {
   const cashTotal = cash?.total ?? 0;
   const taxableCash = cash?.taxable ?? cashTotal;
   const exemptCash = cashTotal - taxableCash;
-  const { net, taxTotal, fixedTaxAmount, singleTaxAmount, militaryTaxAmount } =
-    calculateNetEarnings(cashTotal, taxSettings, period, taxMonths, taxableCash);
+  const taxPeriod = { period, start: activeRange.start, end: activeRange.end };
+  const taxes = calculateTaxes(taxRates, taxable, taxPeriod, taxPayments);
+  const net = netOf(cashTotal, taxes);
 
-  // Breakdown line under the tax card: only the taxes that actually charged something
-  const taxParts = [
-    singleTaxAmount > 0 ? `ЄП: ${formatUAH(singleTaxAmount)}` : null,
-    militaryTaxAmount > 0 ? `ВЗ: ${formatUAH(militaryTaxAmount)}` : null,
-    fixedTaxAmount > 0 ? `ЄСВ: ${formatUAH(fixedTaxAmount)}` : null,
-  ].filter(Boolean);
+  // The quarter this period is, or belongs to, and the mark it was paid with
+  const quarter = quarterOf(new Date(activeRange.start));
+  const quarterPayment = taxPayments.find((p) => p.quarter === quarter) ?? null;
+  const calculated = calculateTaxes(taxRates, taxable, taxPeriod);
+  const isQuarter = period === 'quarter';
+  const paidDiff =
+    isQuarter && quarterPayment
+      ? totalOf(quarterPayment.paid) - totalOf(quarterPayment.calculated)
+      : 0;
+  const outdated =
+    isQuarter &&
+    !!quarterPayment &&
+    !sameAmounts(calculated, quarterPayment.calculated) &&
+    !sameAmounts(calculated, quarterPayment.paid);
   const change = formatChange(gross, prevGross);
 
   // Net of the period: removed lessons cancel out paid ones, and nothing left
@@ -565,17 +582,18 @@ function FinanceView() {
     ? `${cashLessons > 0 ? '' : '−'}${Math.abs(cashLessons)} ${lessonsWordUA(Math.abs(cashLessons))} оплачено · база для податків`
     : 'база для податків';
 
-  const hasTax = hasAnyTax(taxSettings);
+  // Taxes that are off now still show in the periods they were due for
+  const lastDay = new Date(new Date(activeRange.end).getTime() - 1);
+  const lastMonth = monthOf(new Date(Math.min(lastDay.getTime(), Date.now())));
+  const hasTax =
+    taxes.total > 0 ||
+    taxes.paid.length > 0 ||
+    TAXES.some(({ key }) => rateAt(taxRates, key, lastMonth) > 0);
 
   const noPrice = (stats?.lessons_total ?? 0) > 0 && (stats?.lessons_with_price ?? 0) === 0;
 
-  // Whole-month periods explain how many months of ЄСВ are included
-  const showEsvNote =
-    taxMonths >= 1 &&
-    period !== 'day' &&
-    period !== 'week' &&
-    taxSettings?.esv_type === 'fixed' &&
-    taxSettings.esv_fixed > 0;
+  const esvMonths = taxes.esvMonths.reduce((sum, m) => sum + m.count, 0);
+  const showMonthNote = period === 'month' && !!quarterPayment;
 
   // The two views differ by the advances that moved in or out of the period and by
   // money that has no lessons behind it
@@ -586,7 +604,13 @@ function FinanceView() {
   const lessonsGap = gap - corrections;
   const showExemptNote = hasTax && exemptCash !== 0;
   const hasNotes =
-    gap !== 0 || corrections !== 0 || excluded !== 0 || showExemptNote || showEsvNote;
+    gap !== 0 ||
+    corrections !== 0 ||
+    excluded !== 0 ||
+    showExemptNote ||
+    esvMonths > 0 ||
+    showMonthNote ||
+    taxes.paid.length > 0;
   const signed = (kopiyky: number) => `${kopiyky > 0 ? '+' : '−'}${formatUAH(Math.abs(kopiyky))}`;
   const showAdvance = isCash && openTotals.advance > 0;
   const showDebt = isCash && openTotals.debt > 0;
@@ -594,10 +618,7 @@ function FinanceView() {
 
   // Both are a balance at a moment, not a sum over the period: what is paid for
   // and not yet given, and what is given and not yet paid for.
-  const asOfLabel = new Date(new Date(activeRange.end).getTime() - 1).toLocaleDateString('uk-UA', {
-    day: '2-digit',
-    month: '2-digit',
-  });
+  const asOfLabel = lastDay.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
 
   return (
     <div className="finance-view flex-1 overflow-y-auto bg-gray-50 p-6">
@@ -692,9 +713,47 @@ function FinanceView() {
               {hasTax && (
                 <StatCard
                   label="Податки"
-                  value={formatUAH(taxTotal)}
-                  sub={taxParts.length > 0 ? taxParts.join(' + ') : undefined}
-                />
+                  value={formatUAH(taxes.total)}
+                  sub={describeAmounts(taxes) || undefined}
+                >
+                  {isQuarter && (
+                    <button
+                      type="button"
+                      onClick={() => setPayingTaxes(true)}
+                      disabled={loading}
+                      title={quarterPayment ? 'Змінити або зняти позначку' : undefined}
+                      className={`mt-3 flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                        quarterPayment
+                          ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      {quarterPayment ? (
+                        <>
+                          <Check size={14} /> Сплачено
+                        </>
+                      ) : (
+                        'Позначити сплаченим'
+                      )}
+                    </button>
+                  )}
+                  {paidDiff !== 0 && (
+                    <div className="text-xs text-gray-500 mt-2">
+                      розраховано {formatUAH(totalOf(quarterPayment!.calculated))}, змінено на{' '}
+                      {signed(paidDiff)}
+                    </div>
+                  )}
+                  {outdated && (
+                    <div className="text-xs text-amber-700 mt-2">
+                      ⚠️ За розрахунком тепер {formatUAH(calculated.total)}
+                    </div>
+                  )}
+                  {showMonthNote && (
+                    <div className="text-xs text-gray-400 mt-1">
+                      за розрахунком, квартал уже сплачено
+                    </div>
+                  )}
+                </StatCard>
               )}
               {hasTax && <StatCard label="Нетто" value={formatUAH(net)} accent={net > 0} />}
               {showAdvance && (
@@ -805,13 +864,30 @@ function FinanceView() {
                       залежить.
                     </p>
                   )}
-                  {showEsvNote && (
+                  {esvMonths > 0 && (
                     <p>
-                      ЄСВ за {taxMonths} {monthsWordUA(taxMonths)}:{' '}
-                      {formatUAH(taxSettings!.esv_fixed)} × {taxMonths}. Він платиться щомісяця,
-                      навіть без уроків, з {esvSinceLabel} (місяць у налаштуваннях податків) і до
-                      поточного.
-                      {period === 'quarter' && ' Сплатити до 20 числа після кварталу.'}
+                      ЄСВ за {esvMonths} {monthsWordUA(esvMonths)}:{' '}
+                      {taxes.esvMonths
+                        .map(({ value, count }) => `${formatUAH(value)} × ${count}`)
+                        .join(' + ')}
+                      . Він платиться щомісяця, навіть без уроків. Майбутні місяці не рахуються.
+                      {isQuarter && ' Сплатити до 20 числа після кварталу.'}
+                    </p>
+                  )}
+                  {taxes.paid.length > 0 && (
+                    <p>
+                      Сплачено і закріплено:{' '}
+                      {taxes.paid
+                        .map((p) => `${quarterLabel(p.quarter)} (${formatUAH(totalOf(p.paid))})`)
+                        .join(', ')}
+                      . Нові ставки і зміни в оплатах ці суми не змінюють.
+                      {isQuarter && quarterPayment?.note && ` Коментар: ${quarterPayment.note}`}
+                    </p>
+                  )}
+                  {showMonthNote && (
+                    <p>
+                      {quarterLabel(quarter)} позначено сплаченим, а місяць показано за розрахунком,
+                      тому сума трьох місяців може відрізнятися від кварталу.
                     </p>
                   )}
                 </div>
@@ -820,6 +896,19 @@ function FinanceView() {
 
             <IncomeSimulator />
           </>
+        )}
+
+        {payingTaxes && isQuarter && (
+          <TaxPaymentModal
+            quarter={quarter}
+            calculated={{
+              single: calculated.single,
+              military: calculated.military,
+              esv: calculated.esv,
+            }}
+            payment={quarterPayment}
+            onClose={() => setPayingTaxes(false)}
+          />
         )}
       </div>
     </div>

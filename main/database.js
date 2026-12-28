@@ -69,6 +69,7 @@ function initDatabase(beforeSchema) {
       runLedgerRebuild();
     }
     if (db.prepare('SELECT 1 FROM payment_bundles WHERE history_id IS NULL').get()) linkPayments();
+    if (db.pragma('user_version', { simple: true }) < TAX_RATES_VERSION) seedTaxRates();
 
     logger.info('Database initialized successfully');
     return db;
@@ -1403,37 +1404,122 @@ function findApplicableDiscount(studentId, count) {
   );
 }
 
-// # TAX SETTINGS
+// TAXES
+//
+// Rates are kept with the month they come into effect, so a change never touches
+// the months before it. What the taxes of a period come to is counted in the
+// renderer (src/utils/taxes.ts); a paid quarter keeps its own amounts.
 
-function getTaxSettings() {
-  db.prepare('INSERT OR IGNORE INTO tax_settings (id) VALUES (1)').run();
-  return db.prepare('SELECT * FROM tax_settings WHERE id = 1').get();
+const TAX_RATES_VERSION = 5;
+const FIRST_MONTH = '0000-01';
+
+/** The single settings row had one rate for all time, and ЄСВ with its first month. */
+function seedTaxRates() {
+  db.transaction(() => {
+    const old = db.prepare('SELECT * FROM tax_settings WHERE id = 1').get();
+    const add = db.prepare('INSERT OR IGNORE INTO tax_rates (tax, month, value) VALUES (?, ?, ?)');
+    if (old?.single_tax_enabled && old.single_tax_rate > 0) {
+      add.run('single', FIRST_MONTH, old.single_tax_rate);
+    }
+    if (old?.military_tax_enabled && old.military_tax_rate > 0) {
+      add.run('military', FIRST_MONTH, old.military_tax_rate);
+    }
+    if (old?.esv_type === 'fixed' && old.esv_fixed > 0 && old.esv_since) {
+      add.run('esv', old.esv_since.slice(0, 7), old.esv_fixed);
+    }
+    db.pragma(`user_version = ${TAX_RATES_VERSION}`);
+  })();
 }
 
-function saveTaxSettings(s) {
+function getTaxRates() {
+  return db.prepare('SELECT tax, month, value FROM tax_rates ORDER BY tax, month').all();
+}
+
+/** A tax switched off stays off, so whatever was planned after that month goes too. */
+function setTaxRate(tax, month, value) {
+  if (value === 0) {
+    db.prepare('DELETE FROM tax_rates WHERE tax = ? AND month > ?').run(tax, month);
+  }
+  db.prepare('INSERT OR REPLACE INTO tax_rates (tax, month, value) VALUES (?, ?, ?)').run(
+    tax,
+    month,
+    value,
+  );
+  dropRepeatedRates(tax);
+}
+
+function deleteTaxRate(tax, month) {
+  db.prepare('DELETE FROM tax_rates WHERE tax = ? AND month = ?').run(tax, month);
+  dropRepeatedRates(tax);
+}
+
+/** A row that changes nothing is not a change. */
+function dropRepeatedRates(tax) {
+  const drop = db.prepare('DELETE FROM tax_rates WHERE tax = ? AND month = ?');
+  let previous = 0;
+  for (const { month, value } of getTaxRates().filter((rate) => rate.tax === tax)) {
+    if (value === previous) drop.run(tax, month);
+    previous = value;
+  }
+}
+
+const parseTaxPayment = (row) =>
+  row && { ...row, paid: JSON.parse(row.paid), calculated: JSON.parse(row.calculated) };
+
+const TAX_PAYMENT = `
+  SELECT quarter, paid, calculated, note, strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS created_at
+  FROM tax_payments
+`;
+
+function getTaxPayments() {
+  return db.prepare(`${TAX_PAYMENT} ORDER BY quarter`).all().map(parseTaxPayment);
+}
+
+function getTaxPayment(quarter) {
+  return parseTaxPayment(db.prepare(`${TAX_PAYMENT} WHERE quarter = ?`).get(quarter)) ?? null;
+}
+
+function saveTaxPayment(quarter, { paid, calculated, note }) {
   db.prepare(
     `
-    UPDATE tax_settings SET
-      esv_type             = ?,
-      esv_fixed            = ?,
-      esv_since            = CASE WHEN ? = 'fixed' THEN COALESCE(?, date('now')) ELSE NULL END,
-      single_tax_enabled   = ?,
-      single_tax_rate      = ?,
-      military_tax_enabled = ?,
-      military_tax_rate    = ?,
-      updated_at           = datetime('now')
-    WHERE id = 1
+    INSERT INTO tax_payments (quarter, paid, calculated, note) VALUES (?, ?, ?, ?)
+    ON CONFLICT (quarter) DO UPDATE SET
+      paid = excluded.paid, calculated = excluded.calculated, note = excluded.note
   `,
-  ).run(
-    s.esv_type,
-    s.esv_fixed,
-    s.esv_type,
-    s.esv_since ?? null,
-    s.single_tax_enabled ? 1 : 0,
-    s.single_tax_rate,
-    s.military_tax_enabled ? 1 : 0,
-    s.military_tax_rate,
+  ).run(quarter, JSON.stringify(paid), JSON.stringify(calculated), note);
+}
+
+function deleteTaxPayment(quarter) {
+  db.prepare('DELETE FROM tax_payments WHERE quarter = ?').run(quarter);
+}
+
+/** before/after are getTaxPayment() rows; null for a mark that was not there or is gone. */
+function recordTaxChange(quarter, action, before, after) {
+  const state = (payment) => payment && JSON.stringify({ paid: payment.paid, note: payment.note });
+  db.prepare('INSERT INTO tax_changes (quarter, action, before, after) VALUES (?, ?, ?, ?)').run(
+    quarter,
+    action,
+    state(before),
+    state(after),
   );
+}
+
+/** Newest first. */
+function getTaxChanges() {
+  return db
+    .prepare(
+      `
+    SELECT id, quarter, action, before, after,
+      strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS created_at
+    FROM tax_changes ORDER BY id DESC
+  `,
+    )
+    .all()
+    .map((row) => ({
+      ...row,
+      before: row.before && JSON.parse(row.before),
+      after: row.after && JSON.parse(row.after),
+    }));
 }
 
 // # FINANCIAL STATS
@@ -1471,6 +1557,22 @@ function getCashStats(startDate, endDate) {
   `,
     )
     .get(startDate, endDate);
+}
+
+/** The base of the percentage taxes by the local month the money arrived in. */
+function getTaxableByMonth(startDate, endDate) {
+  return db
+    .prepare(
+      `
+    SELECT strftime('%Y-%m', COALESCE(paid_at, created_at), 'localtime') AS month,
+      SUM(total_price) AS taxable
+    FROM payment_bundles
+    WHERE is_excluded = 0 AND ${IS_TAXABLE()}
+      AND ${PAID_AT()} >= datetime(?) AND ${PAID_AT()} < datetime(?)
+    GROUP BY month ORDER BY month
+  `,
+    )
+    .all(startDate, endDate);
 }
 
 function getCashByDay(startDate, endDate) {
@@ -2338,8 +2440,16 @@ module.exports = {
   toggleDiscountActive,
   findApplicableDiscount,
   // Tax
-  getTaxSettings,
-  saveTaxSettings,
+  getTaxRates,
+  setTaxRate,
+  deleteTaxRate,
+  getTaxPayments,
+  getTaxPayment,
+  saveTaxPayment,
+  deleteTaxPayment,
+  recordTaxChange,
+  getTaxChanges,
+  getTaxableByMonth,
   // Financial stats
   getEarningsStats,
   getEarningsByDay,

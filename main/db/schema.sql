@@ -145,13 +145,7 @@ CREATE TABLE IF NOT EXISTS discounts (
 );
 
 -- TAX SETTINGS (single row)
--- esv_type: 'none' | 'fixed'
--- esv_fixed: kopiyky/month
--- esv_since: YYYY-MM-DD, the first day of the month ЄСВ is counted from — the
---   month it was switched on, unless the user picks another; NULL while it is off.
---   ЄСВ is due every month from then on, income or not.
--- single_tax_rate: percent (єдиний податок, 5.0 = 5% — ФОП 3 group default)
--- military_tax_rate: percent (e.g. 1.0 means 1%)
+-- Written by the versions before tax_rates and only read once, to seed it.
 CREATE TABLE IF NOT EXISTS tax_settings (
   id INTEGER PRIMARY KEY DEFAULT 1,
   esv_type TEXT DEFAULT 'none',
@@ -168,6 +162,43 @@ INSERT
 OR IGNORE INTO tax_settings (id)
 VALUES
   (1);
+
+-- TAX RATES
+-- What a tax costs from a month on, until the next row of the same tax. A month
+-- before the first row costs nothing, 0 means the tax is switched off.
+-- tax: 'single' (percent) | 'military' (percent) | 'esv' (kopiyky a month)
+-- month: YYYY-MM, or 0000-01 for a rate that has always been there
+CREATE TABLE IF NOT EXISTS tax_rates (
+  tax TEXT NOT NULL,
+  month TEXT NOT NULL,
+  value REAL NOT NULL,
+  PRIMARY KEY (tax, month)
+);
+
+-- TAX PAYMENTS
+-- A quarter marked as paid keeps the amounts it was paid with, whatever happens
+-- to the rates or the income later. paid and calculated are JSON {single,
+-- military, esv} in kopiyky; calculated is what the app counted at that moment,
+-- so a later change of the quarter can be noticed.
+-- quarter: YYYY-Q1 .. YYYY-Q4
+CREATE TABLE IF NOT EXISTS tax_payments (
+  quarter TEXT PRIMARY KEY,
+  paid TEXT NOT NULL,
+  calculated TEXT NOT NULL,
+  note TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- before/after are JSON {paid, note}
+-- action: 'add' | 'edit' | 'delete'
+CREATE TABLE IF NOT EXISTS tax_changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  quarter TEXT NOT NULL,
+  action TEXT NOT NULL,
+  before TEXT,
+  after TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 
 -- APPLIED INTENTS
 -- One row per intent id ever decided on (see main/sync/intents.js): a mutation

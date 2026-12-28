@@ -1,7 +1,7 @@
 import { formatUAH } from './financials';
 import { formatDate, isSameDayAs } from './dateHelpers';
 import { lessonsWordUA } from '@shared/plural';
-import type { BalanceHistoryEntry, PaymentState } from '@/types';
+import type { BalanceHistoryEntry, ChangeRow, PaymentChange, PaymentState } from '@/types';
 
 /**
  * The moment to store for a day picked by hand: the original time stays when only
@@ -45,7 +45,7 @@ export function matchesPayment(entry: BalanceHistoryEntry, query: string): boole
 }
 
 /** What differs between two states of a payment, one line per field. */
-export function describeChange(before: PaymentState, after: PaymentState): string[] {
+function describeChange(before: PaymentState, after: PaymentState): string[] {
   const money = (kopiyky: number | null) => (kopiyky === null ? '-' : formatUAH(kopiyky));
   const day = (iso: string) => formatDate(new Date(iso));
   const lines: string[] = [];
@@ -65,4 +65,22 @@ export function describeChange(before: PaymentState, after: PaymentState): strin
     lines.push(`Коментар: ${before.note ?? 'не було'} → ${after.note ?? 'видалено'}`);
   }
   return lines;
+}
+
+export function paymentChangeRow(change: PaymentChange): ChangeRow {
+  const { id, action, before, after, created_at, student_name, lessons } = change;
+  const state = (before ?? after)!;
+  return {
+    key: `payment-${id}`,
+    action,
+    created_at,
+    title: [student_name, lessons !== 0 && signedLessons(lessons)].filter(Boolean).join(', '),
+    lines:
+      before && after
+        ? describeChange(before, after)
+        : [
+            `${state.amount === null ? 'Без суми' : formatUAH(state.amount)} від ${formatDate(new Date(state.paidAt))}`,
+            ...(state.note ? [`Коментар: ${state.note}`] : []),
+          ],
+  };
 }

@@ -3,7 +3,8 @@ import { Calendar } from 'lucide-react';
 import useAppStore from '@/store/appStore';
 import useStudents from '@/hooks/useStudents';
 import { useNotification } from '../common/NotificationProvider';
-import { formatUAH, hasAnyTax, parseInputToKopiyky } from '@/utils/financials';
+import { formatUAH, parseInputToKopiyky } from '@/utils/financials';
+import { hasAnyTax } from '@/utils/taxes';
 import { lessonsWordUA } from '@shared/plural';
 import { rejectionReason } from '@/utils/ipc';
 import { paymentMoment } from '@/utils/payments';
@@ -16,7 +17,7 @@ function AddStudentModal() {
   const closeModal = useAppStore((s) => s.closeModal);
   const openModal = useAppStore((s) => s.openModal);
   const selectStudentForSchedule = useAppStore((s) => s.selectStudentForSchedule);
-  const taxSettings = useAppStore((s) => s.taxSettings);
+  const taxesOn = useAppStore((s) => hasAnyTax(s.taxRates));
   const { addStudent } = useStudents();
   const { showToast } = useNotification();
 
@@ -41,7 +42,6 @@ function AddStudentModal() {
       .catch(() => setGlobalDiscounts([]));
   }, [isOpen]);
 
-  const taxesOn = hasAnyTax(taxSettings);
   // Without a price there is nothing to price a payment or a package with
   const hasPrice = priceStr.trim() !== '';
   const priceKopiyky = hasPrice ? parseInputToKopiyky(priceStr) : null;

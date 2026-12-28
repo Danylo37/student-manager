@@ -11,7 +11,8 @@ import {
   DatabaseBackup,
 } from 'lucide-react';
 import { formatDateWithMonth } from '@/utils/dateHelpers';
-import { calculateNetEarnings, getFixedTaxMonths, formatUAH, hasAnyTax } from '@/utils/financials';
+import { formatUAH } from '@/utils/financials';
+import { calculateTaxes, monthOf, netOf } from '@/utils/taxes';
 import { lessonsWordUA } from '@shared/plural';
 import { describeSyncStatus } from '@/utils/syncStatus';
 import useLessons from '@/hooks/useLessons';
@@ -25,7 +26,7 @@ function Header() {
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const currentView = useAppStore((s) => s.currentView);
   const setView = useAppStore((s) => s.setView);
-  const taxSettings = useAppStore((s) => s.taxSettings);
+  const taxRates = useAppStore((s) => s.taxRates);
   const currentWeek = useAppStore((s) => s.currentWeek);
   const students = useAppStore((s) => s.students);
   const syncStatus = useAppStore((s) => s.syncStatus);
@@ -43,28 +44,22 @@ function Header() {
   // Students excluded from taxes stay out of the ЄП/ВЗ base. This badge counts lessons,
   // not payments, so it follows the student's flag today rather than a payment snapshot.
   const exemptStudentIds = new Set(students.filter((s) => s.is_tax_exempt).map((s) => s.id));
-  const weekTaxableKopiyky = weekPaidLessons
+  const weekTaxable = weekPaidLessons
     .filter((l) => l.student_id == null || !exemptStudentIds.has(l.student_id))
-    .reduce((sum, l) => sum + (l.price ?? 0), 0);
+    .map((l) => ({ month: monthOf(new Date(l.datetime)), taxable: l.price ?? 0 }));
 
   // Week end is exclusive for the tax helper
   const weekEndExclusive = new Date(weekStart);
   weekEndExclusive.setDate(weekEndExclusive.getDate() + 7);
 
-  const { net: weekNetKopiyky } = calculateNetEarnings(
+  const weekNetKopiyky = netOf(
     weekGrossKopiyky,
-    taxSettings,
-    'week',
-    getFixedTaxMonths(
-      'week',
-      taxSettings?.esv_since ?? null,
-      weekStart.toISOString(),
-      weekEndExclusive.toISOString(),
-    ),
-    weekTaxableKopiyky,
+    calculateTaxes(taxRates, weekTaxable, {
+      period: 'week',
+      start: weekStart.toISOString(),
+      end: weekEndExclusive.toISOString(),
+    }),
   );
-
-  const hasTax = hasAnyTax(taxSettings);
 
   // syncLessons already reloads lessons and students, and the reload bumps
   // dataVersion, which is what makes the finance view refetch.
@@ -185,7 +180,7 @@ function Header() {
                 <div className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-semibold">
                   💰 {formatUAH(weekGrossKopiyky)}
                 </div>
-                {hasTax && weekNetKopiyky !== weekGrossKopiyky && (
+                {weekNetKopiyky !== weekGrossKopiyky && (
                   <div
                     className="bg-gray-100 text-gray-600 px-3 py-1 rounded-full text-sm font-medium"
                     title="Нетто (після податків)"

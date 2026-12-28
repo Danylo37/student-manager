@@ -1459,6 +1459,72 @@ async function checkEdges(tree) {
   return pairs;
 }
 
+/** Rates by month and the quarters marked as paid. */
+async function checkTaxes(tree) {
+  const { db } = tree;
+  const t = viaHandlers(tree);
+  const call = async (channel, ...args) => tree.handlers[channel]({}, ...args);
+  const pairs = [];
+  const check = (name, actual, expected) =>
+    pairs.push([name, JSON.stringify(actual) === JSON.stringify(expected)]);
+  const refused = async (name, ...request) =>
+    pairs.push([`отказ: ${name}`, (await attempt(() => call(...request))) !== null]);
+  const setRate = (...args) => call('db:set-tax-rate', ...args);
+  const pay = (...args) => call('db:save-tax-payment', ...args);
+  const rates = (tax) =>
+    db
+      .getTaxRates()
+      .filter((r) => r.tax === tax)
+      .map((r) => `${r.month}=${r.value}`)
+      .join(' ');
+
+  check('новая база без налогов', db.getTaxRates(), []);
+  await setRate('esv', '2026-03', 190234);
+  await setRate('esv', '2027-01', 210012);
+  check('план на январь не трогает прошлое', rates('esv'), '2026-03=190234 2027-01=210012');
+  await setRate('esv', '2026-06', 190234);
+  check('повтор той же суммы не запись', rates('esv'), '2026-03=190234 2027-01=210012');
+  await setRate('esv', '2026-12', 0);
+  check('отключение убирает план', rates('esv'), '2026-03=190234 2026-12=0');
+  await call('db:delete-tax-rate', 'esv', '2026-12');
+  check('отключение отменено', rates('esv'), '2026-03=190234');
+  await setRate('single', '2026-01', 5);
+  check('налоги независимы', [rates('single'), rates('esv')], ['2026-01=5', '2026-03=190234']);
+  await refused('ставка 101%', 'db:set-tax-rate', 'single', '2026-01', 101);
+  await refused('ставка не число', 'db:set-tax-rate', 'single', '2026-01', NaN);
+  await refused('месяц 13', 'db:set-tax-rate', 'single', '2026-13', 5);
+  await refused('дробные копейки ЄСВ', 'db:set-tax-rate', 'esv', '2026-01', 1.5);
+
+  const calculated = { single: 170000, military: 34000, esv: 570702 };
+  const paid = { ...calculated, single: 175000 };
+  await pay('2026-Q3', { paid, calculated, note: ' штраф ' });
+  const saved = db.getTaxPayment('2026-Q3');
+  check('квартал закреплён', [saved.paid, saved.calculated], [paid, calculated]);
+  check('комментарий сохранён', saved.note, 'штраф');
+  await pay('2026-Q3', { paid, calculated: paid, note: 'штраф' });
+  check('новый расчёт запомнен', db.getTaxPayment('2026-Q3').calculated, paid);
+  check('но в журнал не попал', db.getTaxChanges().length, 1);
+  await pay('2026-Q3', { paid: calculated, calculated: paid, note: null });
+  await call('db:delete-tax-payment', '2026-Q3');
+  await call('db:delete-tax-payment', '2026-Q3');
+  const actions = db.getTaxChanges().map((c) => c.action);
+  check('журнал: отмечен, изменён, снят один раз', actions, ['delete', 'edit', 'add']);
+  check('отметка снята', db.getTaxPayments(), []);
+  const negative = { paid: { ...paid, esv: -1 }, calculated };
+  await refused('отрицательный налог', 'db:save-tax-payment', '2026-Q3', negative);
+  await refused('квартал 5', 'db:save-tax-payment', '2026-Q5', { paid, calculated });
+
+  const student = await t.addStudent('Аня', 0, PRICE);
+  await t.pay(student, 3);
+  const paidAt = '2024-05-10T09:00:00.000Z';
+  await call('db:add-correction', { amount: -5000, paidAt, isTaxExempt: false });
+  const months = db.getTaxableByMonth(...WIDE);
+  check('база лежит в месяце денег', months[0], { month: '2024-05', taxable: -5000 });
+  const base = months.reduce((sum, m) => sum + m.taxable, 0);
+  check('база по месяцам сходится с кассой', base, db.getCashStats(...WIDE).taxable);
+  return pairs;
+}
+
 /** Random actions in random order: the ledger has to add up after each one. */
 async function checkRandom(tree) {
   const t = viaHandlers(tree);
@@ -1526,6 +1592,9 @@ async function checkRandom(tree) {
 
 /** Checks of channels an older tree may not have. */
 const PAYMENT_CHECKS = new Set([checkExactPrices, checkPaymentChanges, checkEdges, checkRandom]);
+const isNewerThan = (check, old) =>
+  (PAYMENT_CHECKS.has(check) && !old.handlers['db:edit-payment']) ||
+  (check === checkTaxes && !old.handlers['db:set-tax-rate']);
 
 async function main() {
   const args = process.argv.slice(2);
@@ -1563,6 +1632,7 @@ async function main() {
     ['точные цены: старые долги, копейки, ожидаемая цена', checkExactPrices],
     ['правка, удаление и корректировки оплат', checkPaymentChanges],
     ['редкие случаи', checkEdges],
+    ['налоги по месяцам и сплаченные кварталы', checkTaxes],
     ['случайные действия с деньгами', checkRandom],
   ];
   for (const [title, check] of checks) {
@@ -1573,7 +1643,7 @@ async function main() {
     if (beforeDir) {
       const old = await loadTree(beforeDir);
       const known = check === checkRollback || old.intents;
-      if (known && (!PAYMENT_CHECKS.has(check) || old.handlers['db:edit-payment'])) {
+      if (known && !isNewerThan(check, old)) {
         report(await check(old), { before: true });
       }
     }
