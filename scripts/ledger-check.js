@@ -1146,6 +1146,11 @@ function ledgerProblems(tree) {
   const income = listed.reduce((sum, h) => sum + h.income, 0);
   const { total } = tree.db.getCashStats(...WIDE);
   if (income !== total) problems.push(`список оплат ${income}, касса ${total}`);
+  if (tree.db.getTaxableByMonth) {
+    const byMonth = tree.db.getTaxableByMonth(...WIDE).reduce((sum, m) => sum + m.taxable, 0);
+    const { taxable } = tree.db.getCashStats(...WIDE);
+    if (byMonth !== taxable) problems.push(`налоговая база ${taxable}, по месяцам ${byMonth}`);
+  }
   return problems;
 }
 

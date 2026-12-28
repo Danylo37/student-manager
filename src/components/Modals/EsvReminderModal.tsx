@@ -5,21 +5,29 @@ import { formatUAH, kopiykyToInput, parseInputToKopiyky } from '@/utils/financia
 import { esvOfWage, esvYearToCheck, MIN_WAGES, monthOf, rateAt } from '@/utils/taxes';
 import Modal from './Modal';
 
-const CHECKED_YEAR = 'esvCheckedYear';
+// The amount is a part of the mark: a restored copy may bring an old one back
+const CHECKED = 'esvChecked';
+const mark = (year: number, amount: number) => `${year}:${amount}`;
 
 /** Shown in a new year until the ЄСВ amount is updated for its minimum wage. */
 function EsvReminderModal() {
   const taxRates = useAppStore((s) => s.taxRates);
+  const amount = rateAt(taxRates, 'esv', monthOf(new Date()));
   const [closed, setClosed] = useState(false);
 
   const year = esvYearToCheck(taxRates);
-  if (year === null || closed || localStorage.getItem(CHECKED_YEAR) === String(year)) return null;
+  if (year === null || closed || localStorage.getItem(CHECKED) === mark(year, amount)) return null;
 
-  return <EsvForm year={year} onClose={() => setClosed(true)} />;
+  return <EsvForm year={year} current={amount} onClose={() => setClosed(true)} />;
 }
 
-function EsvForm({ year, onClose }: { year: number; onClose: () => void }) {
-  const current = useAppStore((s) => rateAt(s.taxRates, 'esv', monthOf(new Date())));
+interface EsvFormProps {
+  year: number;
+  current: number; // kopiyky
+  onClose: () => void;
+}
+
+function EsvForm({ year, current, onClose }: EsvFormProps) {
   const setTaxRate = useAppStore((s) => s.setTaxRate);
   const { showToast } = useNotification();
   const [wageStr, setWageStr] = useState(MIN_WAGES[year] ? kopiykyToInput(MIN_WAGES[year]) : '');
@@ -27,8 +35,8 @@ function EsvForm({ year, onClose }: { year: number; onClose: () => void }) {
 
   const wage = parseInputToKopiyky(wageStr);
 
-  const finish = () => {
-    localStorage.setItem(CHECKED_YEAR, String(year));
+  const finish = (amount: number) => {
+    localStorage.setItem(CHECKED, mark(year, amount));
     onClose();
   };
 
@@ -39,7 +47,7 @@ function EsvForm({ year, onClose }: { year: number; onClose: () => void }) {
     try {
       await setTaxRate('esv', `${year}-01`, esvOfWage(wage));
       showToast('ЄСВ оновлено', 'success');
-      finish();
+      finish(esvOfWage(wage));
     } catch {
       showToast('Помилка при збереженні!', 'error');
       setSaving(false);
@@ -77,7 +85,7 @@ function EsvForm({ year, onClose }: { year: number; onClose: () => void }) {
         <div className="flex items-center gap-3 pt-2">
           <button
             type="button"
-            onClick={finish}
+            onClick={() => finish(current)}
             className="text-sm text-gray-500 hover:text-gray-700 underline whitespace-nowrap"
           >
             Залишити як є

@@ -86,8 +86,7 @@ function TaxSection({ tax, label }: { tax: TaxKind; label: string }) {
   const remove = async (rowMonth: string) => {
     const confirmed = await showConfirm({
       title: 'Прибрати зміну?',
-      message:
-        'Місяці, де вона діяла, рахуватимуться за попередньою ставкою. Сплачені квартали не зміняться.',
+      message: `Місяці, де вона діяла, рахуватимуться ${rowMonth === rows[0].month ? 'без цього податку' : 'за попередньою ставкою'}. Сплачені квартали не зміняться.`,
       confirmLabel: 'Прибрати',
       cancelLabel: 'Скасувати',
       danger: true,

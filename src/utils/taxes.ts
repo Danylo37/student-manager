@@ -48,10 +48,12 @@ export const quarterOf = (date: Date) => quarterOfMonth(monthOf(date));
 export const quarterLabel = (quarter: string) =>
   `${quarter.slice(6)} квартал ${quarter.slice(0, 4)}`;
 
+const rowAt = (rates: TaxRate[], tax: TaxKind, month: string) =>
+  rates.filter((r) => r.tax === tax && r.month <= month).pop();
+
 /** What a tax costs in a month: percent, or kopiyky for ЄСВ. */
-export function rateAt(rates: TaxRate[], tax: TaxKind, month: string): number {
-  return rates.filter((r) => r.tax === tax && r.month <= month).pop()?.value ?? 0;
-}
+export const rateAt = (rates: TaxRate[], tax: TaxKind, month: string) =>
+  rowAt(rates, tax, month)?.value ?? 0;
 
 /** Whether taxes have ever been switched on. */
 export const hasAnyTax = (rates: TaxRate[]) => rates.some((r) => r.value > 0);
@@ -169,7 +171,7 @@ export function taxChangeRow({ id, quarter, action, before, after, created_at }:
  */
 export function esvYearToCheck(rates: TaxRate[], now: Date = new Date()): number | null {
   const year = now.getFullYear();
-  const amount = rateAt(rates, 'esv', monthOf(now));
-  if (amount === 0 || rates.some((r) => r.tax === 'esv' && r.month >= `${year}-01`)) return null;
-  return MIN_WAGES[year] && amount === esvOfWage(MIN_WAGES[year]) ? null : year;
+  const current = rowAt(rates, 'esv', monthOf(now));
+  if (!current?.value || current.month >= `${year}-01`) return null;
+  return MIN_WAGES[year] && current.value === esvOfWage(MIN_WAGES[year]) ? null : year;
 }

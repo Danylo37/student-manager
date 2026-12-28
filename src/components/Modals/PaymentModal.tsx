@@ -4,7 +4,7 @@ import { useNotification } from '../common/NotificationProvider';
 import { DatePickerInput } from '../common/DateTimePicker';
 import PaymentChanges from '../Finance/PaymentChanges';
 import { formatUAH, kopiykyToInput, parseInputToKopiyky } from '@/utils/financials';
-import { hasAnyTax } from '@/utils/taxes';
+import { hasAnyTax, quarterLabel, quarterOf } from '@/utils/taxes';
 import { formatDate, isSameDayAs } from '@/utils/dateHelpers';
 import { paymentChangeRow, pastQuarters, paymentMoment, signedLessons } from '@/utils/payments';
 import { rejectionReason } from '@/utils/ipc';
@@ -21,6 +21,7 @@ function PaymentModal({ payment, onClose }: PaymentModalProps) {
   const loadStudents = useAppStore((s) => s.loadStudents);
   const loadLessons = useAppStore((s) => s.loadLessons);
   const taxesOn = useAppStore((s) => hasAnyTax(s.taxRates));
+  const taxPayments = useAppStore((s) => s.taxPayments);
   const { showToast, showConfirm } = useNotification();
 
   const isCorrection = !payment || payment.lessons === 0;
@@ -55,6 +56,11 @@ function PaymentModal({ payment, onClose }: PaymentModalProps) {
     isExcluded !== !!payment.is_excluded ||
     isTaxed === !!payment.is_tax_exempt;
   const quarters = pastQuarters([paidAt, day ?? paidAt]);
+  const paidQuarters = taxPayments
+    .map((p) => p.quarter)
+    .filter((q) => q === quarterOf(paidAt) || q === quarterOf(day ?? paidAt));
+  const taxesChange =
+    taxesOn && [paidAt, day ?? paidAt].some((date) => !paidQuarters.includes(quarterOf(date)));
 
   const run = async (action: () => Promise<unknown>, done: string) => {
     setLoading(true);
@@ -225,8 +231,10 @@ function PaymentModal({ payment, onClose }: PaymentModalProps) {
 
         {moneyChanged && quarters && (
           <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3 rounded">
-            Зміниться дохід{taxesOn ? ' і податки' : ''} за {quarters}. Якщо звіт уже подано,
+            Зміниться дохід{taxesChange ? ' і податки' : ''} за {quarters}. Якщо звіт уже подано,
             перевірте, чи не треба його уточнити.
+            {paidQuarters.length > 0 &&
+              ` Податки за ${paidQuarters.map(quarterLabel).join(', ')} позначено сплаченими: закріплені суми залишаться, а різницю буде видно у «Фінансах».`}
           </div>
         )}
 
