@@ -1,29 +1,28 @@
 import { useState } from 'react';
 import {
-  RefreshCw,
-  Users,
-  Palette,
+  ArrowLeft,
+  ArrowRight,
   BarChart2,
   CalendarDays,
-  Cloud,
-  CloudOff,
-  CloudAlert,
-  DatabaseBackup,
+  Plus,
+  RefreshCw,
+  Settings,
+  Users,
 } from 'lucide-react';
-import { formatDateWithMonth } from '@/utils/dateHelpers';
+import { formatDateRange } from '@/utils/dateHelpers';
 import { formatUAH } from '@/utils/financials';
 import { calculateTaxes, monthOf, netOf } from '@/utils/taxes';
 import { lessonsWordUA } from '@shared/plural';
 import { describeSyncStatus } from '@/utils/syncStatus';
 import useLessons from '@/hooks/useLessons';
 import useAppStore from '@/store/appStore';
+import type { AppView } from '@/types';
 
 function Header() {
   const { nextWeek, prevWeek, goToToday, lessonsLoading, lessons } = useLessons();
   const openModal = useAppStore((s) => s.openModal);
   const syncLessons = useAppStore((s) => s.syncLessons);
-  const theme = useAppStore((s) => s.theme);
-  const toggleTheme = useAppStore((s) => s.toggleTheme);
+  const openSettings = useAppStore((s) => s.openSettings);
   const currentView = useAppStore((s) => s.currentView);
   const setView = useAppStore((s) => s.setView);
   const taxRates = useAppStore((s) => s.taxRates);
@@ -74,159 +73,113 @@ function Header() {
     }
   };
 
-  const accent =
-    theme === 'purple'
-      ? 'bg-purple-100 hover:bg-purple-200 text-purple-700'
-      : 'bg-blue-100 hover:bg-blue-200 text-blue-700';
-
-  const syncState = syncStatus?.state ?? 'off';
-  const SyncIcon = syncState === 'error' ? CloudAlert : syncState === 'off' ? CloudOff : Cloud;
-  const syncClass = {
-    off: 'bg-gray-100 hover:bg-gray-200 text-gray-400',
-    idle: 'bg-green-100 hover:bg-green-200 text-green-700',
-    syncing: `${accent} animate-pulse`,
-    error: 'bg-red-100 hover:bg-red-200 text-red-700',
-  }[syncState];
+  const cloudFailed = syncStatus?.state === 'error';
+  const plain = (kopiyky: number) => formatUAH(kopiyky).replace(',00', '');
+  const button =
+    'h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 disabled:opacity-50';
+  const primary = `${button} bg-blue-500 hover:bg-blue-600 text-white`;
+  const secondary = `${button} bg-gray-100 hover:bg-gray-200 text-gray-700`;
+  const viewButton = (view: AppView) =>
+    `h-7 px-3 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 ${
+      currentView === view
+        ? 'bg-white text-gray-800 shadow-sm'
+        : 'text-gray-500 hover:text-gray-700'
+    }`;
 
   return (
     <header className="bg-white border-b border-gray-200 shadow-sm">
-      <div className="px-6 py-4">
-        <div className="flex items-center justify-between">
-          {/* Left: actions */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => openModal('addStudent')}
-              className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition-colors"
-            >
-              + Додати учня
-            </button>
-            <button
-              onClick={() => openModal('addLesson')}
-              className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition-colors"
-            >
-              + Додати урок
-            </button>
-            <button
-              onClick={() => openModal('studentsList')}
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium transition-colors flex items-center gap-2"
-            >
-              <Users size={18} /> Учні
-            </button>
-            <button
-              onClick={handleSync}
-              disabled={syncing}
-              className={`p-2 rounded-lg transition-colors disabled:opacity-50 ${accent}`}
-              title="Оновити дані"
-            >
-              <RefreshCw size={20} className={syncing ? 'animate-spin' : ''} />
-            </button>
-            <button
-              onClick={toggleTheme}
-              className={`p-2 rounded-lg transition-colors ${accent}`}
-              title={theme === 'purple' ? 'Стандартна тема' : 'Фіолетова тема'}
-            >
-              <Palette size={20} />
-            </button>
-            <button
-              onClick={() => openModal('syncSettings')}
-              className={`p-2 rounded-lg transition-colors ${syncClass}`}
-              title={describeSyncStatus(syncStatus)}
-            >
-              <SyncIcon size={20} />
-            </button>
-            <button
-              onClick={() => openModal('backups')}
-              className={`p-2 rounded-lg transition-colors ${accent}`}
-              title="Резервні копії"
-            >
-              <DatabaseBackup size={20} />
-            </button>
-
-            {/* View toggle */}
-            <div className="flex items-center bg-gray-100 rounded-lg p-1 gap-1">
-              <button
-                onClick={() => setView('calendar')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  currentView === 'calendar'
-                    ? 'bg-white text-gray-800 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                <CalendarDays size={15} /> Календар
-              </button>
-              <button
-                onClick={() => setView('finance')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  currentView === 'finance'
-                    ? 'bg-white text-gray-800 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                <BarChart2 size={15} /> Фінанси
-              </button>
-            </div>
-          </div>
-
-          {/* Center: week + earnings */}
-          <div className="flex items-center gap-4">
-            <div className="text-xl font-bold text-gray-800">
-              {formatDateWithMonth(weekStart)} — {formatDateWithMonth(weekEnd)}
-            </div>
-            <div className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-semibold">
-              {lessons.length} {lessonsWordUA(lessons.length)}
-            </div>
-            {weekGrossKopiyky > 0 && (
-              <div className="flex items-center gap-2">
-                <div className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-semibold">
-                  💰 {formatUAH(weekGrossKopiyky)}
-                </div>
-                {weekNetKopiyky !== weekGrossKopiyky && (
-                  <div
-                    className="bg-gray-100 text-gray-600 px-3 py-1 rounded-full text-sm font-medium"
-                    title="Нетто (після податків)"
-                  >
-                    ≈ {formatUAH(weekNetKopiyky)} нетто
-                  </div>
-                )}
-              </div>
+      <div className="px-4 py-2.5 flex items-center justify-between gap-4">
+        {/* Left: actions */}
+        <div className="flex items-center gap-2">
+          <button onClick={() => openModal('addStudent')} className={primary}>
+            <Plus size={16} /> Учень
+          </button>
+          <button onClick={() => openModal('addLesson')} className={primary}>
+            <Plus size={16} /> Урок
+          </button>
+          <button onClick={() => openModal('studentsList')} className={secondary}>
+            <Users size={16} /> Учні
+          </button>
+          <button
+            onClick={handleSync}
+            disabled={syncing}
+            className={`${secondary} px-2.5`}
+            title="Оновити дані"
+          >
+            <RefreshCw size={16} className={syncing || lessonsLoading ? 'animate-spin' : ''} />
+          </button>
+          <button
+            onClick={() => openSettings(cloudFailed ? 'cloud' : 'general')}
+            className={`${secondary} px-2.5 relative`}
+            title={cloudFailed ? describeSyncStatus(syncStatus) : 'Налаштування'}
+          >
+            <Settings size={16} />
+            {cloudFailed && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white" />
             )}
-            {lessonsLoading && (
-              <div className="flex items-center gap-2 text-blue-600 text-sm">
-                <div className="animate-spin rounded-full h-4 w-4 border-2 border-blue-600 border-t-transparent" />
-                Завантаження...
-              </div>
-            )}
-          </div>
+          </button>
 
-          {/* Right: navigation (calendar only) */}
-          {currentView === 'calendar' ? (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={prevWeek}
-                disabled={lessonsLoading}
-                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium transition-colors disabled:opacity-50"
-              >
-                ← Попередній
-              </button>
-              <button
-                onClick={goToToday}
-                disabled={lessonsLoading}
-                className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition-colors disabled:opacity-50"
-              >
-                Сьогодні
-              </button>
-              <button
-                onClick={nextWeek}
-                disabled={lessonsLoading}
-                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium transition-colors disabled:opacity-50"
-              >
-                Наступний →
-              </button>
-            </div>
-          ) : (
-            <div />
+          {/* View toggle */}
+          <div className="h-9 px-1 ml-2 flex items-center gap-1 bg-gray-100 rounded-lg">
+            <button onClick={() => setView('calendar')} className={viewButton('calendar')}>
+              <CalendarDays size={15} /> Календар
+            </button>
+            <button onClick={() => setView('finance')} className={viewButton('finance')}>
+              <BarChart2 size={15} /> Фінанси
+            </button>
+          </div>
+        </div>
+
+        {/* Center: week + earnings */}
+        <div className="flex items-baseline gap-2 whitespace-nowrap text-sm text-gray-600">
+          <span className="text-lg font-bold text-gray-800">
+            {formatDateRange(weekStart, weekEnd)}
+          </span>
+          <span>
+            · {lessons.length} {lessonsWordUA(lessons.length)}
+          </span>
+          {weekGrossKopiyky > 0 && (
+            <span
+              title={
+                weekNetKopiyky !== weekGrossKopiyky
+                  ? `Після податків ≈ ${formatUAH(weekNetKopiyky)}`
+                  : undefined
+              }
+            >
+              · <span className="font-semibold text-green-700">{plain(weekGrossKopiyky)}</span>
+              {weekNetKopiyky !== weekGrossKopiyky && (
+                <span className="hidden 2xl:inline"> (≈ {plain(weekNetKopiyky)} нетто)</span>
+              )}
+            </span>
           )}
         </div>
+
+        {/* Right: navigation (calendar only) */}
+        {currentView === 'calendar' ? (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={prevWeek}
+              disabled={lessonsLoading}
+              className={`${secondary} px-2.5`}
+              title="Попередній тиждень"
+            >
+              <ArrowLeft size={16} />
+            </button>
+            <button onClick={goToToday} disabled={lessonsLoading} className={primary}>
+              Сьогодні
+            </button>
+            <button
+              onClick={nextWeek}
+              disabled={lessonsLoading}
+              className={`${secondary} px-2.5`}
+              title="Наступний тиждень"
+            >
+              <ArrowRight size={16} />
+            </button>
+          </div>
+        ) : (
+          <div />
+        )}
       </div>
     </header>
   );

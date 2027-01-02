@@ -3,7 +3,7 @@ import { Calendar } from 'lucide-react';
 import useAppStore from '@/store/appStore';
 import useStudents from '@/hooks/useStudents';
 import { useNotification } from '../common/NotificationProvider';
-import { formatUAH, parseInputToKopiyky } from '@/utils/financials';
+import { formatUAH, kopiykyToInput, parseInputToKopiyky } from '@/utils/financials';
 import { hasAnyTax } from '@/utils/taxes';
 import { lessonsWordUA } from '@shared/plural';
 import { rejectionReason } from '@/utils/ipc';
@@ -17,6 +17,7 @@ function AddStudentModal() {
   const closeModal = useAppStore((s) => s.closeModal);
   const openModal = useAppStore((s) => s.openModal);
   const selectStudentForSchedule = useAppStore((s) => s.selectStudentForSchedule);
+  const settings = useAppStore((s) => s.settings);
   const taxesOn = useAppStore((s) => hasAnyTax(s.taxRates));
   const { addStudent } = useStudents();
   const { showToast } = useNotification();
@@ -32,6 +33,12 @@ function AddStudentModal() {
   const [globalDiscounts, setGlobalDiscounts] = useState<Discount[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || settings.defaultPrice === null) return;
+    setPriceStr(kopiykyToInput(settings.defaultPrice));
+    setBalanceStr(String(settings.defaultBalance || ''));
+  }, [isOpen, settings]);
 
   // A global package prices the starting balance too, so it has to be known here
   useEffect(() => {

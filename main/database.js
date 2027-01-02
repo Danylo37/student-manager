@@ -2370,6 +2370,41 @@ function listAppliedIntents(limit) {
     }));
 }
 
+// SETTINGS
+
+const SETTINGS = {
+  defaultPrice: { key: 'default_price', fallback: null },
+  defaultBalance: { key: 'default_balance', fallback: 0 },
+  workFrom: { key: 'work_from', fallback: 9 },
+  workTo: { key: 'work_to', fallback: 21 },
+};
+
+function getSettings() {
+  const stored = new Map(
+    db
+      .prepare('SELECT key, value FROM settings')
+      .all()
+      .map(({ key, value }) => [key, value]),
+  );
+  return Object.fromEntries(
+    Object.entries(SETTINGS).map(([name, { key, fallback }]) => [
+      name,
+      stored.get(key) ?? fallback,
+    ]),
+  );
+}
+
+/** null brings a setting back to its default. */
+function saveSettings(changes) {
+  const remove = db.prepare('DELETE FROM settings WHERE key = ?');
+  const store = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+  for (const [name, { key }] of Object.entries(SETTINGS)) {
+    if (changes[name] === undefined) continue;
+    if (changes[name] === null) remove.run(key);
+    else store.run(key, changes[name]);
+  }
+}
+
 // # SYNC STATE
 
 function getSyncState(key) {
@@ -2482,6 +2517,8 @@ module.exports = {
   recordAppliedIntent,
   listAppliedIntents,
   // Sync state
+  getSettings,
+  saveSettings,
   getSyncState,
   listSyncState,
   setSyncState,

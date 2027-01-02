@@ -82,6 +82,14 @@ export interface Discount {
   created_at: string;
 }
 
+export interface AppSettings {
+  defaultPrice: number | null; // kopiyky
+  defaultBalance: number; // lessons
+  /** Lessons start from workFrom:00 until workTo:00. */
+  workFrom: number;
+  workTo: number;
+}
+
 export type TaxKind = 'single' | 'military' | 'esv';
 
 export type TaxAmounts = Record<TaxKind, number>; // kopiyky
@@ -324,6 +332,10 @@ export interface ElectronAPI {
   toggleDiscountActive: (discountId: number) => Promise<void>;
   getPaymentQuote: (studentId: number, count: number) => Promise<PaymentQuote | null>;
 
+  // Settings
+  getSettings: () => Promise<AppSettings>;
+  saveSettings: (changes: Partial<AppSettings>) => Promise<AppSettings>;
+
   // Taxes
   getTaxRates: () => Promise<TaxRate[]>;
   setTaxRate: (tax: TaxKind, month: string, value: number) => Promise<void>;
@@ -473,14 +485,13 @@ export interface ModalState {
   studentsList: boolean;
   editLesson: boolean;
   schedule: boolean;
-  taxSettings: boolean;
   discounts: boolean;
-  syncSettings: boolean;
+  settings: boolean;
   syncHistory: boolean;
-  backups: boolean;
 }
 
 export type ModalName = keyof ModalState;
+export type SettingsTab = 'general' | 'discounts' | 'taxes' | 'cloud' | 'backups';
 export type Theme = 'default' | 'purple';
 export type AppView = 'calendar' | 'finance';
 
@@ -512,6 +523,8 @@ export interface AppState {
   returnToStudentsList: boolean;
 
   theme: Theme;
+  settings: AppSettings;
+  settingsTab: SettingsTab;
   taxRates: TaxRate[];
   taxPayments: TaxPayment[];
   syncStatus: SyncStatus | null;
@@ -556,12 +569,17 @@ export interface AppState {
 
   // Actions — Modals
   openModal: (modalName: ModalName) => void;
+  openSettings: (tab?: SettingsTab) => void;
   openAddLessonModal: (datetime: Date | null, studentId?: number) => void;
   setReturnToStudentsList: (value: boolean) => void;
   closeModal: (modalName: ModalName) => void;
   selectLesson: (lesson: Lesson) => void;
   selectStudentForSchedule: (student: Student) => void;
   selectStudentForDiscounts: (student: Student) => void;
+
+  // Actions: settings
+  loadSettings: () => Promise<void>;
+  saveSettings: (changes: Partial<AppSettings>) => Promise<void>;
 
   // Actions — Taxes
   loadTaxes: () => Promise<void>;
@@ -575,5 +593,5 @@ export interface AppState {
 
   // App lifecycle
   initialize: () => Promise<void>;
-  toggleTheme: () => void;
+  setTheme: (theme: Theme) => void;
 }

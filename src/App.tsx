@@ -10,12 +10,10 @@ import AddLessonModal from './components/Modals/AddLessonModal';
 import StudentsListModal from './components/Modals/StudentsListModal';
 import EditLessonModal from './components/Modals/EditLessonModal';
 import ScheduleModal from './components/Modals/ScheduleModal';
-import TaxSettingsModal from './components/Modals/TaxSettingsModal';
 import DiscountsModal from './components/Modals/DiscountsModal';
-import SyncSettingsModal from './components/Modals/SyncSettingsModal';
 import SyncHistoryModal from './components/Modals/SyncHistoryModal';
-import BackupsModal from './components/Modals/BackupsModal';
 import WhatsNewModal from './components/Modals/WhatsNewModal';
+import SettingsModal from './components/Settings/SettingsModal';
 import { NotificationProvider } from './components/common/NotificationProvider';
 import CloudSync from './components/common/CloudSync';
 
@@ -54,11 +52,9 @@ function App() {
         <StudentsListModal />
         <EditLessonModal />
         <ScheduleModal />
-        <TaxSettingsModal />
         <DiscountsModal />
-        <SyncSettingsModal />
         <SyncHistoryModal />
-        <BackupsModal />
+        <SettingsModal />
         <WhatsNewModal />
       </div>
     </NotificationProvider>

@@ -20,6 +20,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
+    minWidth: 1160,
     icon: iconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -155,6 +156,10 @@ function registerIpcHandlers() {
   handle('db:delete-discount', (_, id) => db.deleteDiscount(id));
   handle('db:toggle-discount-active', (_, id) => db.toggleDiscountActive(id));
   handle('db:get-payment-quote', (_, studentId, count) => db.quotePayment(studentId, count));
+
+  // Settings
+  handle('db:get-settings', () => db.getSettings());
+  handle('db:save-settings', (_, changes) => actions.saveSettings(changes));
 
   // Taxes
   handle('db:get-tax-rates', () => db.getTaxRates());

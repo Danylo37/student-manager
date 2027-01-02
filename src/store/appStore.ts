@@ -29,11 +29,9 @@ const useAppStore = create<AppState>((set, get) => ({
     studentsList: false,
     editLesson: false,
     schedule: false,
-    taxSettings: false,
     discounts: false,
-    syncSettings: false,
+    settings: false,
     syncHistory: false,
-    backups: false,
   },
 
   selectedLesson: null,
@@ -44,6 +42,8 @@ const useAppStore = create<AppState>((set, get) => ({
   returnToStudentsList: false,
 
   theme: (localStorage.getItem('theme') as Theme) || 'default',
+  settings: { defaultPrice: null, defaultBalance: 0, workFrom: 9, workTo: 21 },
+  settingsTab: 'general',
   taxRates: [],
   taxPayments: [],
   syncStatus: null,
@@ -267,6 +267,11 @@ const useAppStore = create<AppState>((set, get) => ({
 
   openModal: (modalName) => set((state) => ({ modals: { ...state.modals, [modalName]: true } })),
 
+  openSettings: (tab = 'general') => {
+    set({ settingsTab: tab });
+    get().openModal('settings');
+  },
+
   setReturnToStudentsList: (value) => set({ returnToStudentsList: value }),
 
   openAddLessonModal: (datetime, studentId) => {
@@ -297,17 +302,27 @@ const useAppStore = create<AppState>((set, get) => ({
     get().openModal('discounts');
   },
 
+  // Settings
+
+  loadSettings: async () => set({ settings: await window.electron.getSettings() }),
+
+  saveSettings: async (changes) => set({ settings: await window.electron.saveSettings(changes) }),
+
   // # App lifecycle
 
   initialize: async () => {
     await get().syncLessons();
-    await Promise.all([get().loadStudents(), get().loadLessons(), get().loadTaxes()]);
+    await Promise.all([
+      get().loadStudents(),
+      get().loadLessons(),
+      get().loadTaxes(),
+      get().loadSettings(),
+    ]);
   },
 
-  toggleTheme: () => {
-    const newTheme: Theme = get().theme === 'default' ? 'purple' : 'default';
-    localStorage.setItem('theme', newTheme);
-    set({ theme: newTheme });
+  setTheme: (theme) => {
+    localStorage.setItem('theme', theme);
+    set({ theme });
   },
 }));
 

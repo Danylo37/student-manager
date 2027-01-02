@@ -6,7 +6,6 @@ import { formatUAH, kopiykyToInput, parseInputToKopiyky } from '@/utils/financia
 import { formatDate } from '@/utils/dateHelpers';
 import { submitOnEnter } from '@/utils/keyboard';
 import { FIRST_MONTH, monthOf, monthStart, nextMonth, rateAt, TAXES } from '@/utils/taxes';
-import Modal from './Modal';
 import type { TaxKind } from '@/types';
 
 const HINTS: Record<TaxKind, string> = {
@@ -214,27 +213,17 @@ function TaxSection({ tax, label }: { tax: TaxKind; label: string }) {
   );
 }
 
-function TaxSettingsModal() {
-  const isOpen = useAppStore((s) => s.modals.taxSettings);
-  const closeModal = useAppStore((s) => s.closeModal);
-
+function TaxSettings() {
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={() => closeModal('taxSettings')}
-      title="Налаштування податків"
-      size="sm"
-    >
-      <div className="space-y-4">
-        <p className="text-sm text-gray-500">
-          Кожна зміна діє з вибраного місяця, попередні місяці залишаються як були.
-        </p>
-        {TAXES.map(({ key, label }) => (
-          <TaxSection key={key} tax={key} label={label} />
-        ))}
-      </div>
-    </Modal>
+    <div className="space-y-4">
+      <p className="text-sm text-gray-500">
+        Кожна зміна діє з вибраного місяця, попередні місяці залишаються як були.
+      </p>
+      {TAXES.map(({ key, label }) => (
+        <TaxSection key={key} tax={key} label={label} />
+      ))}
+    </div>
   );
 }
 
-export default TaxSettingsModal;
+export default TaxSettings;

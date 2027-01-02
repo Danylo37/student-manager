@@ -44,6 +44,10 @@ contextBridge.exposeInMainWorld('electron', {
   getPaymentQuote: (studentId, count) =>
     ipcRenderer.invoke('db:get-payment-quote', studentId, count),
 
+  // Settings
+  getSettings: () => ipcRenderer.invoke('db:get-settings'),
+  saveSettings: (changes) => ipcRenderer.invoke('db:save-settings', changes),
+
   // Taxes
   getTaxRates: () => ipcRenderer.invoke('db:get-tax-rates'),
   setTaxRate: (tax, month, value) => ipcRenderer.invoke('db:set-tax-rate', tax, month, value),

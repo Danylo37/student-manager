@@ -501,7 +501,7 @@ function DeclaredIncome({ cash, range }: { cash: CashStats; range: DateRange }) 
 }
 
 function FinanceView() {
-  const openModal = useAppStore((s) => s.openModal);
+  const openSettings = useAppStore((s) => s.openSettings);
   const taxRates = useAppStore((s) => s.taxRates);
   const taxPayments = useAppStore((s) => s.taxPayments);
   const dataVersion = useAppStore((s) => s.dataVersion);
@@ -683,7 +683,7 @@ function FinanceView() {
             <p className="text-sm text-gray-500 mt-0.5">{activeRange.label}</p>
           </div>
           <button
-            onClick={() => openModal('taxSettings')}
+            onClick={() => openSettings('taxes')}
             className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium"
           >
             <Settings size={16} /> Податки

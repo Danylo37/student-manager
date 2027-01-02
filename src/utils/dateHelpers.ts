@@ -26,11 +26,10 @@ export function formatDate(date: Date, formatStr: string = 'dd.MM.yyyy'): string
   return format(date, formatStr, { locale: uk });
 }
 
-/**
- * Format date with month name in Ukrainian
- */
-export function formatDateWithMonth(date: Date): string {
-  return format(date, 'dd MMMM', { locale: uk });
+/** "4 - 10 січня", or "28 грудня - 3 січня" across two months. */
+export function formatDateRange(from: Date, to: Date): string {
+  const sameMonth = from.getMonth() === to.getMonth();
+  return `${formatDate(from, sameMonth ? 'd' : 'd MMMM')} - ${formatDate(to, 'd MMMM')}`;
 }
 
 /**

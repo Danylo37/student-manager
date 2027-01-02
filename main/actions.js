@@ -355,6 +355,25 @@ function toggleLessonPayment(lessonId, paidAt = null) {
   });
 }
 
+const isCount = (value) => Number.isInteger(value) && value >= 0;
+
+/** Only the given settings change; null brings one back to its default. */
+function saveSettings(changes) {
+  return transaction(() => {
+    db.saveSettings(changes);
+    const saved = db.getSettings();
+    const { defaultPrice, defaultBalance, workFrom, workTo } = saved;
+    if (
+      !(defaultPrice === null || isCount(defaultPrice)) ||
+      !isCount(defaultBalance) ||
+      !(isCount(workFrom) && Number.isInteger(workTo) && workFrom < workTo && workTo <= 24)
+    ) {
+      throw new Error(`malformed settings: ${JSON.stringify(changes)}`);
+    }
+    return saved;
+  });
+}
+
 module.exports = {
   init,
   transaction,
@@ -376,4 +395,5 @@ module.exports = {
   moveLesson,
   deleteLesson,
   toggleLessonPayment,
+  saveSettings,
 };

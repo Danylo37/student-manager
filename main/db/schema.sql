@@ -144,6 +144,14 @@ CREATE TABLE IF NOT EXISTS discounts (
   FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE
 );
 
+-- SETTINGS
+-- default_price (kopiyky) and default_balance (lessons) of a new student,
+-- work_from and work_to (hours). A missing row means the default.
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value INTEGER NOT NULL
+);
+
 -- TAX SETTINGS (single row)
 -- Written by the versions before tax_rates and only read once, to seed it.
 CREATE TABLE IF NOT EXISTS tax_settings (

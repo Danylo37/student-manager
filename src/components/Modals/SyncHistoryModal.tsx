@@ -19,7 +19,7 @@ function whenOnPhone(iso: string): string {
 function SyncHistoryModal() {
   const isOpen = useAppStore((s) => s.modals.syncHistory);
   const closeModal = useAppStore((s) => s.closeModal);
-  const openModal = useAppStore((s) => s.openModal);
+  const openSettings = useAppStore((s) => s.openSettings);
 
   const [entries, setEntries] = useState<SyncHistoryEntry[] | null>(null);
 
@@ -31,7 +31,7 @@ function SyncHistoryModal() {
 
   const back = () => {
     closeModal('syncHistory');
-    openModal('syncSettings');
+    openSettings('cloud');
   };
 
   return (
@@ -39,7 +39,7 @@ function SyncHistoryModal() {
       isOpen={isOpen}
       onClose={() => closeModal('syncHistory')}
       onBack={back}
-      backTitle="Назад до налаштувань синхронізації"
+      backTitle="Назад до налаштувань"
       title="Зміни з телефону"
       size="md"
     >
