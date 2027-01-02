@@ -30,6 +30,10 @@ export const toPackageDraft = (d: Discount): PackageDraft => ({
   unit: d.percent === null ? 'uah' : 'percent',
 });
 
+/** A common total is for the students with its own price only, a percent is for any. */
+export const fitsPrice = (d: Discount, priceKopiyky: number | null): boolean =>
+  d.for_price === null || d.for_price === priceKopiyky;
+
 /** What the package costs at this price per lesson; a percent gives whole hryvnias. */
 export function packageTotal(d: DiscountInput, priceKopiyky: number): number {
   if (d.percent === null) return d.totalPriceKopiyky ?? 0;

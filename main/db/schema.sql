@@ -134,7 +134,8 @@ CREATE TABLE IF NOT EXISTS lesson_prices (
 -- total_price in KOPIYKY; with a percent the price follows the student's own
 -- and total_price is 0.
 -- student_id = NULL means a discount for everybody, or with is_template one that
--- does nothing until it is copied to a student.
+-- does nothing until it is copied to a student. One with for_price is only for the
+-- students who pay that much (KOPIYKY) per lesson.
 CREATE TABLE IF NOT EXISTS discounts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER,
@@ -142,6 +143,7 @@ CREATE TABLE IF NOT EXISTS discounts (
   total_price INTEGER NOT NULL, -- kopiyky
   percent INTEGER,
   is_template INTEGER DEFAULT 0,
+  for_price INTEGER,
   description TEXT,
   is_active BOOLEAN DEFAULT 1,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

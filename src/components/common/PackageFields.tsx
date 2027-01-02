@@ -7,12 +7,10 @@ interface PackageFieldsProps {
   value: PackageDraft;
   onChange: (value: PackageDraft) => void;
   onRemove?: () => void;
-  /** A discount for different prices makes sense in percent only. */
-  percentOnly?: boolean;
 }
 
 /** One package in a row: how many lessons, and a percent off or a total. */
-function PackageFields({ value, onChange, onRemove, percentOnly = false }: PackageFieldsProps) {
+function PackageFields({ value, onChange, onRemove }: PackageFieldsProps) {
   const isPercent = value.unit === 'percent';
   return (
     <div className="flex items-center gap-2 text-sm text-gray-600 whitespace-nowrap">
@@ -37,21 +35,17 @@ function PackageFields({ value, onChange, onRemove, percentOnly = false }: Packa
         placeholder={isPercent ? '10' : '3000.00'}
         aria-label={isPercent ? 'Знижка, %' : 'Сума пакета, ₴'}
       />
-      {percentOnly ? (
-        '%'
-      ) : (
-        <select
-          value={value.unit}
-          onChange={(e) =>
-            onChange({ ...value, value: '', unit: e.target.value as PackageDraft['unit'] })
-          }
-          className={fieldClass}
-          aria-label="Відсоток чи сума"
-        >
-          <option value="percent">%</option>
-          <option value="uah">₴</option>
-        </select>
-      )}
+      <select
+        value={value.unit}
+        onChange={(e) =>
+          onChange({ ...value, value: '', unit: e.target.value as PackageDraft['unit'] })
+        }
+        className={fieldClass}
+        aria-label="Відсоток чи сума"
+      >
+        <option value="percent">%</option>
+        <option value="uah">₴</option>
+      </select>
       {onRemove && (
         <button
           type="button"

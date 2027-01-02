@@ -2,32 +2,19 @@ import { useState, useEffect, useCallback } from 'react';
 import useAppStore from '@/store/appStore';
 import { useNotification } from '../common/NotificationProvider';
 import PackageFields from '../common/PackageFields';
-import { formatUAH, pricePerLesson } from '@/utils/financials';
+import PackagePrice from '../common/PackagePrice';
+import { formatUAH } from '@/utils/financials';
 import {
   EMPTY_PACKAGE,
   discountLabel,
-  packageTotal,
+  fitsPrice,
   parsePackage,
   toDiscountInput,
 } from '@/utils/discounts';
 import { rejectionReason } from '@/utils/ipc';
 import { submitOnEnter } from '@/utils/keyboard';
 import Modal from './Modal';
-import type { Discount, DiscountInput } from '@/types';
-
-/** What a package costs this student and how much it saves. */
-function PackagePrice({ discount, price }: { discount: DiscountInput; price: number | null }) {
-  if (price === null && discount.percent !== null) return null;
-  const total = packageTotal(discount, price ?? 0);
-  const saving = price === null ? 0 : price * discount.lessonsCount - total;
-  return (
-    <span className="text-sm text-gray-500">
-      {discount.percent !== null && `${formatUAH(total)}, `}
-      {formatUAH(pricePerLesson(total, discount.lessonsCount))}/урок
-      {saving > 0 && <span className="text-green-600 ml-2">економія {formatUAH(saving)}</span>}
-    </span>
-  );
-}
+import type { Discount } from '@/types';
 
 function DiscountsModal() {
   const isOpen = useAppStore((s) => s.modals.discounts);
@@ -70,7 +57,9 @@ function DiscountsModal() {
   const own = discounts.filter((d) => d.student_id !== null);
   const common = discounts.filter((d) => d.student_id === null && d.is_active);
   const covered = new Set(own.filter((d) => d.is_active).map((d) => d.lessons_count));
-  const offered = templates.filter((d) => !covered.has(d.lessons_count));
+  const offered = templates.filter((d) => fitsPrice(d, price) && !covered.has(d.lessons_count));
+  // A common package made for this price comes before a percent for everybody
+  const priced = new Set(common.filter((d) => d.for_price !== null).map((d) => d.lessons_count));
   const preview = parsePackage(draft, price);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -237,6 +226,8 @@ function DiscountsModal() {
                 <span className="text-gray-800">{discountLabel(d)}</span>
                 {covered.has(d.lessons_count) ? (
                   <span className="text-gray-400">не діє, є свій пакет</span>
+                ) : d.for_price === null && priced.has(d.lessons_count) ? (
+                  <span className="text-gray-400">не діє, є пакет для цієї ціни</span>
                 ) : (
                   <PackagePrice discount={toDiscountInput(d)} price={price} />
                 )}

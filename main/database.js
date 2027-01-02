@@ -111,6 +111,7 @@ function addMissingColumns() {
     ['balance_history', 'note', 'TEXT'],
     ['discounts', 'percent', 'INTEGER'],
     ['discounts', 'is_template', 'INTEGER DEFAULT 0'],
+    ['discounts', 'for_price', 'INTEGER'],
     // Every lesson that existed before trial lessons was a normal paid one.
     ['lessons', 'is_trial', 'INTEGER DEFAULT 0'],
     // Intents decided on before the history window existed stay without a line.
@@ -1358,32 +1359,35 @@ function getPaymentChanges(historyId = null) {
 
 // # DISCOUNTS  (total_price in kopiyky)
 
+/** The student's own packages and the common discounts that fit their price. */
 function getDiscounts(studentId) {
   return db
     .prepare(
       `
     SELECT * FROM discounts
-    WHERE student_id = ? OR (student_id IS NULL AND is_template = 0)
-    ORDER BY CASE WHEN student_id IS NULL THEN 1 ELSE 0 END ASC, lessons_count ASC
+    WHERE student_id = ?
+      OR (student_id IS NULL AND is_template = 0 AND (for_price IS NULL OR for_price = ?))
+    ORDER BY student_id IS NULL, lessons_count, for_price IS NULL
   `,
     )
-    .all(studentId);
+    .all(studentId, getStudentCurrentPrice(studentId)?.price ?? null);
 }
 
 function getGlobalDiscounts() {
   return db
-    .prepare(`SELECT * FROM discounts WHERE student_id IS NULL ORDER BY lessons_count ASC`)
+    .prepare(`SELECT * FROM discounts WHERE student_id IS NULL ORDER BY lessons_count, for_price`)
     .all();
 }
 
 /** Lessons at a fixed total, or with a percent at that much off the student's own price. */
 function addDiscount(studentId, lessonsCount, totalPriceKopiyky, description, options = {}) {
-  const { percent = null, isTemplate = false } = options;
+  const { percent = null, isTemplate = false, forPriceKopiyky = null } = options;
   const result = db
     .prepare(
       `
-    INSERT INTO discounts (student_id, lessons_count, total_price, percent, is_template, description)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO discounts
+      (student_id, lessons_count, total_price, percent, is_template, for_price, description)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `,
     )
     .run(
@@ -1392,6 +1396,7 @@ function addDiscount(studentId, lessonsCount, totalPriceKopiyky, description, op
       totalPriceKopiyky ?? 0,
       percent,
       isTemplate ? 1 : 0,
+      forPriceKopiyky,
       description ?? null,
     );
   return { id: result.lastInsertRowid };
@@ -1401,14 +1406,18 @@ function getDiscount(discountId) {
   return db.prepare('SELECT * FROM discounts WHERE id = ?').get(discountId);
 }
 
-/** Another active discount for this count with the same owner: a student, or everybody. */
-function hasDiscount(studentId, lessonsCount) {
+/**
+ * Another active discount for this count with the same owner: a student, everybody, or
+ * everybody with this price.
+ */
+function hasDiscount(studentId, lessonsCount, forPriceKopiyky = null) {
   return !!db
     .prepare(
       `SELECT 1 FROM discounts
-       WHERE student_id IS ? AND is_template = 0 AND is_active = 1 AND lessons_count = ?`,
+       WHERE student_id IS ? AND is_template = 0 AND is_active = 1 AND lessons_count = ?
+         AND for_price IS ?`,
     )
-    .get(studentId ?? null, lessonsCount);
+    .get(studentId ?? null, lessonsCount, forPriceKopiyky);
 }
 
 function setDiscountTemplate(discountId, isTemplate) {
@@ -1426,18 +1435,10 @@ function toggleDiscountActive(discountId) {
   db.prepare('UPDATE discounts SET is_active = NOT is_active WHERE id = ?').run(discountId);
 }
 
+/** The student's own package first, then one made for their price, then any for everybody. */
 function findApplicableDiscount(studentId, count) {
   return (
-    db
-      .prepare(
-        `
-    SELECT * FROM discounts
-    WHERE (student_id = ? OR (student_id IS NULL AND is_template = 0))
-      AND is_active = 1 AND lessons_count = ?
-    ORDER BY CASE WHEN student_id IS NULL THEN 1 ELSE 0 END ASC LIMIT 1
-  `,
-      )
-      .get(studentId, count) || null
+    getDiscounts(studentId).find((d) => d.is_active === 1 && d.lessons_count === count) ?? null
   );
 }
 

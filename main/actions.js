@@ -97,24 +97,30 @@ function deleteStudent(studentId, refundAdvance = false) {
 /**
  * A package of a student, or with no student a discount for everybody (a template
  * when isTemplate). It costs totalPriceKopiyky, or percent less than the lessons would.
+ * A total for everybody makes sense for one price only, so it names that price.
  */
 function addDiscount(studentId, discount) {
   const { lessonsCount, totalPriceKopiyky = null, percent = null } = discount;
-  const { description = null, isTemplate = false } = discount;
+  const { description = null, isTemplate = false, forPriceKopiyky = null } = discount;
   const isPriced =
     percent === null
       ? Number.isInteger(totalPriceKopiyky) && totalPriceKopiyky >= 0
       : totalPriceKopiyky === null && Number.isInteger(percent) && percent > 0 && percent < 100;
-  if (!Number.isInteger(lessonsCount) || lessonsCount < 2 || !isPriced) {
+  const needsPrice = studentId === null && percent === null;
+  const isPriceRight = needsPrice
+    ? Number.isInteger(forPriceKopiyky) && forPriceKopiyky > 0
+    : forPriceKopiyky === null;
+  if (!Number.isInteger(lessonsCount) || lessonsCount < 2 || !isPriced || !isPriceRight) {
     throw new Error(`malformed discount: ${JSON.stringify(discount)}`);
   }
   return transaction(() => {
-    if (!isTemplate && db.hasDiscount(studentId, lessonsCount)) {
+    if (!isTemplate && db.hasDiscount(studentId, lessonsCount, forPriceKopiyky)) {
       throw new Rejection(REASON.sameDiscount);
     }
     return db.addDiscount(studentId, lessonsCount, totalPriceKopiyky, description, {
       percent,
       isTemplate,
+      forPriceKopiyky,
     });
   });
 }
@@ -123,7 +129,8 @@ function addDiscount(studentId, discount) {
 function toggleDiscount(discountId) {
   transaction(() => {
     const discount = db.getDiscount(discountId);
-    if (!discount.is_active && db.hasDiscount(discount.student_id, discount.lessons_count)) {
+    const { student_id: studentId, lessons_count: count, for_price: forPrice } = discount;
+    if (!discount.is_active && db.hasDiscount(studentId, count, forPrice)) {
       throw new Rejection(REASON.sameDiscount);
     }
     db.toggleDiscountActive(discountId);
@@ -137,7 +144,7 @@ function setDiscountTemplate(discountId, isTemplate) {
     if (!discount || discount.student_id !== null) {
       throw new Error(`not a common discount: ${discountId}`);
     }
-    if (!isTemplate && db.hasDiscount(null, discount.lessons_count)) {
+    if (!isTemplate && db.hasDiscount(null, discount.lessons_count, discount.for_price)) {
       throw new Rejection(REASON.sameDiscount);
     }
     db.setDiscountTemplate(discountId, isTemplate);

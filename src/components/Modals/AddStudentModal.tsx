@@ -14,6 +14,7 @@ import Modal from './Modal';
 import {
   EMPTY_PACKAGE,
   discountLabel,
+  fitsPrice,
   packageTotal,
   parsePackage,
   toDiscountInput,
@@ -62,13 +63,20 @@ function AddStudentModal() {
   const hasPrice = priceStr.trim() !== '';
   const priceKopiyky = hasPrice ? parseInputToKopiyky(priceStr) : null;
   const balance = balanceStr.trim() === '' ? 0 : Number(balanceStr);
-  const forEverybody = globalDiscounts.filter((d) => d.is_active && !d.is_template);
-  const templates = globalDiscounts.filter(
+  const forPrice = globalDiscounts.filter((d) => fitsPrice(d, priceKopiyky));
+  const active = forPrice.filter((d) => d.is_active && !d.is_template);
+  // A package for this very price replaces a percent on the same number of lessons
+  const forEverybody = active.filter(
+    (d) =>
+      d.for_price !== null ||
+      !active.some((p) => p.for_price !== null && p.lessons_count === d.lessons_count),
+  );
+  const templates = forPrice.filter(
     (d) => d.is_template && !packages.some((p) => Number(p.count) === d.lessons_count),
   );
 
   // What the starting balance is recorded as: a package from this form when the
-  // count matches it, else one for everybody, else price × lessons. The ledger
+  // count matches it, else a common one, else price × lessons. The ledger
   // applies the same rule to any payment.
   const own = packages
     .map((p) => parsePackage(p, priceKopiyky))

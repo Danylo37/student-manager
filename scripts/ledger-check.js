@@ -1618,6 +1618,59 @@ async function checkDiscounts(tree) {
   return pairs;
 }
 
+/** A common package with a total works only for the students who pay its price. */
+async function checkPricedDiscounts(tree) {
+  const { db } = tree;
+  const t = viaHandlers(tree);
+  const call = async (channel, ...args) => tree.handlers[channel]({}, ...args);
+  const pairs = [];
+  const check = (name, actual, expected) =>
+    pairs.push([name, JSON.stringify(actual) === JSON.stringify(expected)]);
+  const refused = async (name, ...request) =>
+    pairs.push([`отказ: ${name}`, (await attempt(() => call(...request))) !== null]);
+  const quote = (student, lessons) => db.quotePayment(student, lessons)?.total ?? null;
+  const ten = (totalPriceKopiyky, forPriceKopiyky, extra = {}) => ({
+    lessonsCount: 10,
+    totalPriceKopiyky,
+    forPriceKopiyky,
+    ...extra,
+  });
+
+  const a = await t.addStudent('Аня', 0, 40000);
+  const b = await t.addStudent('Боря', 0, 30000);
+  const { id } = await call('db:add-discount', null, ten(350000, 40000));
+  check('только для своей цены', [quote(a, 10), quote(b, 10)], [350000, 300000]);
+  check('другому ученику не видна', (await call('db:get-discounts', b)).length, 0);
+  await refused('вторая для той же цены', 'db:add-discount', null, ten(340000, 40000));
+  await call('db:add-discount', null, ten(280000, 30000));
+  check('у каждой цены своя', [quote(a, 10), quote(b, 10)], [350000, 280000]);
+
+  await call('db:add-discount', null, { lessonsCount: 10, percent: 50 });
+  const c = await t.addStudent('Вера', 0, 50000);
+  check('важнее процента', [quote(a, 10), quote(c, 10)], [350000, 250000]);
+  await call('db:set-discount-template', id, true);
+  check('заготовка не действует', quote(a, 10), 200000);
+  await call('db:add-discount', null, ten(330000, 40000));
+  await refused('заготовка на занятую цену', 'db:set-discount-template', id, false);
+
+  priceFrom(tree, c, 40000, at(1));
+  check('новая цена, новый пакет', quote(c, 10), 330000);
+  await call('db:add-discount', a, { lessonsCount: 10, totalPriceKopiyky: 320000 });
+  check('пакет ученика важнее', quote(a, 10), 320000);
+  await t.pay(a, 10);
+  check('касса получила эту сумму', db.getCashStats(...WIDE).total, 320000);
+
+  await refused('сумма для всех без цены', 'db:add-discount', null, ten(350000, null));
+  await refused('цена 0', 'db:add-discount', null, ten(350000, 0));
+  await refused('цена у пакета ученика', 'db:add-discount', b, ten(200000, 30000));
+  const withPercent = { lessonsCount: 7, percent: 10, forPriceKopiyky: 40000 };
+  await refused('цена у процента', 'db:add-discount', null, withPercent);
+
+  const problems = ledgerProblems(tree);
+  pairs.push([`учёт сходится${problems.map((x) => `\n      ${x}`).join('')}`, !problems.length]);
+  return pairs;
+}
+
 /** Random actions in random order: the ledger has to add up after each one. */
 async function checkRandom(tree) {
   const t = viaHandlers(tree);
@@ -1689,7 +1742,8 @@ const PAYMENT_CHECKS = new Set([checkExactPrices, checkPaymentChanges, checkEdge
 const isNewerThan = (check, old) =>
   (PAYMENT_CHECKS.has(check) && !old.handlers['db:edit-payment']) ||
   (check === checkTaxes && !old.handlers['db:set-tax-rate']) ||
-  (check === checkDiscounts && !old.handlers['db:set-discount-template']);
+  (check === checkDiscounts && !old.handlers['db:set-discount-template']) ||
+  (check === checkPricedDiscounts && !old.handlers['app:get-releases']);
 
 async function main() {
   const args = process.argv.slice(2);
@@ -1729,6 +1783,7 @@ async function main() {
     ['редкие случаи', checkEdges],
     ['налоги по месяцам и сплаченные кварталы', checkTaxes],
     ['скидки в процентах и настройки', checkDiscounts],
+    ['пакеты для одной цены', checkPricedDiscounts],
     ['случайные действия с деньгами', checkRandom],
   ];
   for (const [title, check] of checks) {

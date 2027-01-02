@@ -79,6 +79,8 @@ export interface Discount {
   total_price: number; // kopiyky, 0 with a percent
   percent: number | null;
   is_template: number;
+  /** Common with a total only: it is for the students who pay this much per lesson. */
+  for_price: number | null; // kopiyky
   description: string | null;
   is_active: number;
   created_at: string;
@@ -256,14 +258,14 @@ export interface BalanceTotals {
 
 // # API TYPES
 
-/** A package written together with a new student: N lessons for a fixed total. */
-/** Either a total or a percent. */
+/** Either a total or a percent. A total for everybody names the price it is for. */
 export interface DiscountInput {
   lessonsCount: number;
   totalPriceKopiyky: number | null;
   percent: number | null;
   description?: string | null;
   isTemplate?: boolean;
+  forPriceKopiyky?: number | null;
 }
 
 /** When the starting balance was paid, and whether it counts as income. */
