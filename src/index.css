@@ -14,6 +14,8 @@
     --blue-600: 37 99 235;
     --blue-700: 29 78 216;
     --blue-800: 30 64 175;
+    --blue-900: 30 58 138;
+    --blue-950: 23 37 84;
     accent-color: rgb(var(--blue-500));
   }
 
@@ -27,6 +29,8 @@
     --blue-600: 126 34 206;
     --blue-700: 126 34 206;
     --blue-800: 107 33 168;
+    --blue-900: 88 28 135;
+    --blue-950: 59 7 100;
   }
 
   /* The system draws its own color around a focused element, orange on some Linux desktops */
