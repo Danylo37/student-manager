@@ -106,8 +106,23 @@ function savedVersion(connection) {
   }
 }
 
+/**
+ * An older app would misread what a newer one wrote, money included. A patch never
+ * changes the database, so going back within 1.8.x is fine.
+ */
+function assertNotNewer(connection) {
+  const minor = (version) => version.split('.').slice(0, 2).join('.');
+  const version = savedVersion(connection);
+  if (version && isNewer(minor(version), minor(app.getVersion()))) {
+    throw new Rejection(
+      `Базу даних уже відкривала версія ${version}, а це ${app.getVersion()}. Встановіть новішу версію, дані на місці.`,
+    );
+  }
+}
+
 /** A failed copy must not keep the app from starting. */
 function beforeSchema(connection) {
+  assertNotNewer(connection);
   try {
     if (savedVersion(connection) !== app.getVersion()) copyLocally(connection, 'update');
     copyDaily(connection);

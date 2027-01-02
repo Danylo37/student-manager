@@ -12,6 +12,9 @@ autoUpdater.autoInstallOnAppQuit = true;
 // restart and can be shown once the new version is actually running.
 const notesFile = path.join(app.getPath('userData'), 'pending-release-notes.json');
 
+const REPOSITORY = 'Danylo37/student-manager';
+const RELEASES_PAGE = `https://github.com/${REPOSITORY}/releases`;
+
 // GitHub hands the notes over as rendered HTML, or as a list of versions when
 // several releases are being skipped at once.
 function toPlainText(releaseNotes) {
@@ -89,4 +92,4 @@ function initUpdater() {
     .catch((error) => logger.error('Update check failed', { error: error.message }));
 }
 
-module.exports = { initUpdater, consumeReleaseNotes };
+module.exports = { initUpdater, consumeReleaseNotes, RELEASES_PAGE };

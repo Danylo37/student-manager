@@ -1,11 +1,11 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const db = require('./database');
 const actions = require('./actions');
 const backup = require('./backup');
 const { Rejection } = require('./rejection');
 const logger = require('./logger');
-const { initUpdater, consumeReleaseNotes } = require('./updater');
+const { initUpdater, consumeReleaseNotes, RELEASES_PAGE } = require('./updater');
 const sync = require('./sync/client');
 const intents = require('./sync/intents');
 
@@ -50,7 +50,7 @@ function createWindow() {
   );
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   logger.info('Application ready', {
     version: app.getVersion(),
     platform: process.platform,
@@ -63,6 +63,20 @@ app.whenReady().then(() => {
   } catch (error) {
     logger.error('Startup initialization failed', { error: error.message });
     const { dialog } = require('electron');
+    if (error instanceof Rejection) {
+      const answer = dialog.showMessageBoxSync({
+        type: 'warning',
+        buttons: ['Завантажити', 'Закрити'],
+        defaultId: 0,
+        cancelId: 1,
+        title: 'Student Manager',
+        message: 'Потрібна новіша версія застосунку',
+        detail: error.message,
+      });
+      if (answer === 0) await shell.openExternal(`${RELEASES_PAGE}/latest`);
+      app.exit();
+      return;
+    }
     dialog.showErrorBox('Database Error', `Failed to initialize database: ${error.message}`);
   }
 
