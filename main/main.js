@@ -20,7 +20,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
-    minWidth: 1160,
+    minWidth: 1024,
     icon: iconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

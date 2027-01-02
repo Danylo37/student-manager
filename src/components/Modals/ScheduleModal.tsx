@@ -152,9 +152,7 @@ function ScheduleModal() {
 
   const handleClose = (): void => {
     setError(null);
-    const defaultTime = new Date();
-    defaultTime.setHours(defaultHour(settings), 0, 0, 0);
-    setTime(defaultTime);
+    setTime(null);
     setDayOfWeek(0);
     closeModal('schedule');
   };

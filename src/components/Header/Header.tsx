@@ -120,11 +120,19 @@ function Header() {
 
           {/* View toggle */}
           <div className="h-9 px-1 ml-2 flex items-center gap-1 bg-gray-100 rounded-lg">
-            <button onClick={() => setView('calendar')} className={viewButton('calendar')}>
-              <CalendarDays size={15} /> Календар
+            <button
+              onClick={() => setView('calendar')}
+              className={viewButton('calendar')}
+              title="Календар"
+            >
+              <CalendarDays size={15} /> <span className="max-[1180px]:hidden">Календар</span>
             </button>
-            <button onClick={() => setView('finance')} className={viewButton('finance')}>
-              <BarChart2 size={15} /> Фінанси
+            <button
+              onClick={() => setView('finance')}
+              className={viewButton('finance')}
+              title="Фінанси"
+            >
+              <BarChart2 size={15} /> <span className="max-[1180px]:hidden">Фінанси</span>
             </button>
           </div>
         </div>
@@ -134,7 +142,7 @@ function Header() {
           <span className="text-lg font-bold text-gray-800">
             {formatDateRange(weekStart, weekEnd)}
           </span>
-          <span>
+          <span className="hidden xl:inline">
             · {lessons.length} {lessonsWordUA(lessons.length)}
           </span>
           {weekGrossKopiyky > 0 && (

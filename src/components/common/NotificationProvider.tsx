@@ -166,7 +166,7 @@ function ConfirmDialog({
   const { title, message, choices, cancelLabel = 'Скасувати' } = state;
   const danger = choices.some((c) => c.danger);
 
-  // Close on Escape; Enter only confirms when there is one way to go ahead
+  // Close on Escape; Enter presses the focused button, the first choice at the start
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -174,11 +174,10 @@ function ConfirmDialog({
         e.stopPropagation();
         onAnswer(null);
       }
-      if (e.key === 'Enter' && choices.length === 1) onAnswer(choices[0].value);
     };
     document.addEventListener('keydown', handler, true);
     return () => document.removeEventListener('keydown', handler, true);
-  }, [onAnswer, choices]);
+  }, [onAnswer]);
 
   const cancelButton = (
     <button
@@ -194,7 +193,8 @@ function ConfirmDialog({
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-gray-900/40 backdrop-blur-[2px] animate-fade-in"
-        onClick={() => onAnswer(null)}
+        // Not the second half of the double click that opened the dialog
+        onClick={(e) => e.detail < 2 && onAnswer(null)}
       />
 
       {/* Dialog */}

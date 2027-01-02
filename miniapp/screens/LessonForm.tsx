@@ -76,7 +76,8 @@ export default function LessonForm({ data, now, mode }: { data: Data; now: Date;
 
   const { workHours } = data.snapshot;
   const hour = Number(time.slice(0, 2));
-  const offHours = !!workHours && (hour < workHours.from || hour >= workHours.to);
+  const sameHour = !!moving && Number(timeOf(moving.datetime, tz).slice(0, 2)) === hour;
+  const offHours = !!workHours && !sameHour && (hour < workHours.from || hour >= workHours.to);
 
   const submit = async () => {
     if (!datetime || !valid || busy) return;
