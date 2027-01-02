@@ -115,10 +115,10 @@ function registerIpcHandlers() {
   // # Students
   handle('db:get-students', () => db.getStudents());
   // Money entered on the desktop is received right now unless a paidAt is given
-  handle('db:add-student', (_, name, balance, price, isTaxExempt, discount, payment) =>
+  handle('db:add-student', (_, name, balance, price, isTaxExempt, discounts, payment) =>
     actions.addStudent(name, balance, price, {
       isTaxExempt: !!isTaxExempt,
-      discount,
+      discounts: discounts ?? [],
       paidAt: payment?.paidAt ?? null,
       isExcluded: !!payment?.isExcluded,
     }),
@@ -150,11 +150,12 @@ function registerIpcHandlers() {
   // # Discounts
   handle('db:get-discounts', (_, studentId) => db.getDiscounts(studentId));
   handle('db:get-global-discounts', () => db.getGlobalDiscounts());
-  handle('db:add-discount', (_, studentId, count, total, desc) =>
-    db.addDiscount(studentId, count, total, desc),
+  handle('db:add-discount', (_, studentId, discount) => actions.addDiscount(studentId, discount));
+  handle('db:set-discount-template', (_, id, isTemplate) =>
+    actions.setDiscountTemplate(id, !!isTemplate),
   );
   handle('db:delete-discount', (_, id) => db.deleteDiscount(id));
-  handle('db:toggle-discount-active', (_, id) => db.toggleDiscountActive(id));
+  handle('db:toggle-discount-active', (_, id) => actions.toggleDiscount(id));
   handle('db:get-payment-quote', (_, studentId, count) => db.quotePayment(studentId, count));
 
   // Settings

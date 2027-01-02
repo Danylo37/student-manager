@@ -10,8 +10,8 @@ const subscribe = (channel, callback) => {
 contextBridge.exposeInMainWorld('electron', {
   // Students
   getStudents: () => ipcRenderer.invoke('db:get-students'),
-  addStudent: (name, balance, price, isTaxExempt, discount, payment) =>
-    ipcRenderer.invoke('db:add-student', name, balance, price, isTaxExempt, discount, payment),
+  addStudent: (name, balance, price, isTaxExempt, discounts, payment) =>
+    ipcRenderer.invoke('db:add-student', name, balance, price, isTaxExempt, discounts, payment),
   updateBalance: (studentId, amount) => ipcRenderer.invoke('db:update-balance', studentId, amount),
   payForLessons: (studentId, amount, totalPriceKopiyky) =>
     ipcRenderer.invoke('db:pay-for-lessons', studentId, amount, totalPriceKopiyky),
@@ -37,8 +37,9 @@ contextBridge.exposeInMainWorld('electron', {
   // Discounts
   getDiscounts: (studentId) => ipcRenderer.invoke('db:get-discounts', studentId),
   getGlobalDiscounts: () => ipcRenderer.invoke('db:get-global-discounts'),
-  addDiscount: (studentId, lessonsCount, totalPriceKopiyky, description) =>
-    ipcRenderer.invoke('db:add-discount', studentId, lessonsCount, totalPriceKopiyky, description),
+  addDiscount: (studentId, discount) => ipcRenderer.invoke('db:add-discount', studentId, discount),
+  setDiscountTemplate: (discountId, isTemplate) =>
+    ipcRenderer.invoke('db:set-discount-template', discountId, isTemplate),
   deleteDiscount: (discountId) => ipcRenderer.invoke('db:delete-discount', discountId),
   toggleDiscountActive: (discountId) => ipcRenderer.invoke('db:toggle-discount-active', discountId),
   getPaymentQuote: (studentId, count) =>

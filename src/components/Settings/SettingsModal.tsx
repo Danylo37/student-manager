@@ -2,6 +2,7 @@ import useAppStore from '@/store/appStore';
 import Modal from '../Modals/Modal';
 import BackupSettings from './BackupSettings';
 import CloudSettings from './CloudSettings';
+import DiscountSettings from './DiscountSettings';
 import GeneralSettings from './GeneralSettings';
 import TaxSettings from './TaxSettings';
 import type { ComponentType } from 'react';
@@ -9,6 +10,7 @@ import type { SettingsTab } from '@/types';
 
 const TABS: { key: SettingsTab; label: string; Panel: ComponentType }[] = [
   { key: 'general', label: 'Загальні', Panel: GeneralSettings },
+  { key: 'discounts', label: 'Знижки', Panel: DiscountSettings },
   { key: 'taxes', label: 'Податки', Panel: TaxSettings },
   { key: 'cloud', label: 'Хмара', Panel: CloudSettings },
   { key: 'backups', label: 'Резервні копії', Panel: BackupSettings },

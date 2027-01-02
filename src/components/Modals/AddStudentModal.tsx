@@ -9,7 +9,17 @@ import { lessonsWordUA } from '@shared/plural';
 import { rejectionReason } from '@/utils/ipc';
 import { paymentMoment } from '@/utils/payments';
 import { DatePickerInput } from '../common/DateTimePicker';
+import PackageFields from '../common/PackageFields';
 import Modal from './Modal';
+import {
+  EMPTY_PACKAGE,
+  discountLabel,
+  packageTotal,
+  parsePackage,
+  toDiscountInput,
+  toPackageDraft,
+  type PackageDraft,
+} from '@/utils/discounts';
 import type { Discount, DiscountInput, Student } from '@/types';
 
 function AddStudentModal() {
@@ -27,8 +37,7 @@ function AddStudentModal() {
   const [balanceStr, setBalanceStr] = useState('');
   const [paidOn, setPaidOn] = useState<Date | null>(null);
   const [isExcluded, setIsExcluded] = useState(false);
-  const [packageCountStr, setPackageCountStr] = useState('');
-  const [packageTotalStr, setPackageTotalStr] = useState('');
+  const [packages, setPackages] = useState<PackageDraft[]>([]);
   const [taxExempt, setTaxExempt] = useState(false);
   const [globalDiscounts, setGlobalDiscounts] = useState<Discount[]>([]);
   const [loading, setLoading] = useState(false);
@@ -53,25 +62,28 @@ function AddStudentModal() {
   const hasPrice = priceStr.trim() !== '';
   const priceKopiyky = hasPrice ? parseInputToKopiyky(priceStr) : null;
   const balance = balanceStr.trim() === '' ? 0 : Number(balanceStr);
-  const packageCount = packageCountStr.trim() === '' ? null : Number(packageCountStr);
-  const packageTotal = packageTotalStr.trim() === '' ? null : parseInputToKopiyky(packageTotalStr);
-  const hasPackage = packageCountStr.trim() !== '' || packageTotalStr.trim() !== '';
+  const forEverybody = globalDiscounts.filter((d) => d.is_active && !d.is_template);
+  const templates = globalDiscounts.filter(
+    (d) => d.is_template && !packages.some((p) => Number(p.count) === d.lessons_count),
+  );
 
-  // What the starting balance is recorded as: the package from this form when the
-  // count matches it, else a global one, else price × lessons — the same rule
-  // the ledger applies to any payment.
-  const packageFromForm =
-    packageCount !== null && packageCount === balance && packageTotal !== null
-      ? packageTotal
-      : null;
-  const packageFromGlobal =
-    globalDiscounts.find((d) => d.is_active && d.lessons_count === balance)?.total_price ?? null;
+  // What the starting balance is recorded as: a package from this form when the
+  // count matches it, else one for everybody, else price × lessons. The ledger
+  // applies the same rule to any payment.
+  const own = packages
+    .map((p) => parsePackage(p, priceKopiyky))
+    .find((p) => typeof p !== 'string' && p.lessonsCount === balance);
+  const common = forEverybody.find((d) => d.lessons_count === balance);
+  const discount =
+    own && typeof own !== 'string' ? own : common ? toDiscountInput(common) : undefined;
   const paymentTotal =
     balance > 0 && priceKopiyky !== null
-      ? (packageFromForm ?? packageFromGlobal ?? priceKopiyky * balance)
+      ? discount
+        ? packageTotal(discount, priceKopiyky)
+        : priceKopiyky * balance
       : null;
 
-  const validate = (): { balance: number; discount: DiscountInput | null } | null => {
+  const validate = (): { balance: number; discounts: DiscountInput[] } | null => {
     if (!name.trim()) return fail("Введіть ім'я учня");
     if (hasPrice && priceKopiyky === null) return fail('Введіть коректну ціну');
     if (!Number.isInteger(balance) || balance < 0) {
@@ -80,19 +92,18 @@ function AddStudentModal() {
     if (balance > 0 && priceKopiyky === null) {
       return fail('Вкажіть ціну уроку: початковий баланс запишеться як оплата');
     }
-    let discount: DiscountInput | null = null;
-    if (hasPackage) {
-      if (priceKopiyky === null) return fail('Вкажіть ціну уроку, щоб додати пакет');
-      if (packageCount === null || !Number.isInteger(packageCount) || packageCount < 2) {
-        return fail('Мінімум 2 уроки в пакеті');
+    const discounts: DiscountInput[] = [];
+    for (const draft of packages.filter((p) => p.count.trim() || p.value.trim())) {
+      const parsed = parsePackage(draft, priceKopiyky);
+      if (typeof parsed === 'string') return fail(parsed);
+      if (discounts.some((d) => d.lessonsCount === parsed.lessonsCount)) {
+        return fail(
+          `Два пакети на ${parsed.lessonsCount} ${lessonsWordUA(parsed.lessonsCount)}, залиште один`,
+        );
       }
-      if (packageTotal === null || packageTotal <= 0) return fail('Вкажіть коректну суму пакета');
-      if (packageTotal >= priceKopiyky * packageCount) {
-        return fail(`Пакет має бути дешевшим за ${formatUAH(priceKopiyky * packageCount)}`);
-      }
-      discount = { lessonsCount: packageCount, totalPriceKopiyky: packageTotal };
+      discounts.push(parsed);
     }
-    return { balance, discount };
+    return { balance, discounts };
   };
 
   const fail = (message: string) => {
@@ -112,7 +123,7 @@ function AddStudentModal() {
         input.balance,
         priceKopiyky,
         taxesOn && taxExempt,
-        input.discount,
+        input.discounts,
         { paidAt: paymentMoment(paidOn ?? new Date()), isExcluded },
       );
       showToast(`Учня "${name.trim()}" додано!`, 'success');
@@ -145,8 +156,7 @@ function AddStudentModal() {
     // The balance and the package hang on the price, so they go with it
     if (value.trim() === '') {
       setBalanceStr('');
-      setPackageCountStr('');
-      setPackageTotalStr('');
+      setPackages([]);
     }
   };
 
@@ -156,8 +166,7 @@ function AddStudentModal() {
     setBalanceStr('');
     setPaidOn(null);
     setIsExcluded(false);
-    setPackageCountStr('');
-    setPackageTotalStr('');
+    setPackages([]);
     setTaxExempt(false);
     setError(null);
     closeModal('addStudent');
@@ -165,6 +174,9 @@ function AddStudentModal() {
 
   const inputClass =
     'w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400';
+
+  const chipClass =
+    'px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-colors disabled:opacity-50';
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Додати учня" size="sm">
@@ -241,31 +253,43 @@ function AddStudentModal() {
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            Пакет зі знижкою (необов'язково)
+            Пакети зі знижкою (необов'язково)
           </label>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={packageCountStr}
-              onChange={(e) => setPackageCountStr(e.target.value)}
-              onFocus={(e) => e.target.select()}
-              className={`${inputClass} w-24`}
-              placeholder="10"
+          {forEverybody.length > 0 && (
+            <p className="text-xs text-gray-500 mb-2">
+              Вже діють для всіх: {forEverybody.map(discountLabel).join('; ')}
+            </p>
+          )}
+          <div className="space-y-2">
+            {packages.map((draft, index) => (
+              <PackageFields
+                key={index}
+                value={draft}
+                onChange={(next) => setPackages(packages.map((p, i) => (i === index ? next : p)))}
+                onRemove={() => setPackages(packages.filter((_, i) => i !== index))}
+              />
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 mt-2">
+            <button
+              type="button"
+              onClick={() => setPackages([...packages, EMPTY_PACKAGE])}
               disabled={!hasPrice}
-            />
-            <span className="text-sm text-gray-500 whitespace-nowrap">уроків за</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={packageTotalStr}
-              onChange={(e) => setPackageTotalStr(e.target.value)}
-              onFocus={(e) => e.target.select()}
-              className={inputClass}
-              placeholder="3000.00"
-              disabled={!hasPrice}
-            />
-            <span className="text-sm text-gray-500">₴</span>
+              className={chipClass}
+            >
+              + {packages.length > 0 ? 'Ще пакет' : 'Пакет'}
+            </button>
+            {templates.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setPackages([...packages, toPackageDraft(d)])}
+                disabled={!hasPrice}
+                className={chipClass}
+              >
+                + {discountLabel(d)}
+              </button>
+            ))}
           </div>
         </div>
 

@@ -61,24 +61,13 @@ function toLedgerTime(paidAt) {
  *   totalPriceKopiyky: number}|null, paidAt?: string|null, isExcluded?: boolean}} [options]
  */
 function addStudent(name, balance, priceKopiyky = null, options = {}) {
-  const { isTaxExempt = false, discount = null, paidAt = null, isExcluded = false } = options;
+  const { isTaxExempt = false, discounts = [], paidAt = null, isExcluded = false } = options;
   if (!Number.isInteger(balance) || balance < 0) {
     throw new Error(`starting balance must be a whole number of lessons, got ${balance}`);
   }
-  if (
-    discount &&
-    !(
-      Number.isInteger(discount.lessonsCount) &&
-      discount.lessonsCount >= 2 &&
-      Number.isInteger(discount.totalPriceKopiyky) &&
-      discount.totalPriceKopiyky >= 0
-    )
-  ) {
-    throw new Error(`malformed package: ${JSON.stringify(discount)}`);
-  }
   return transaction(() => {
     const { id } = db.addStudent(name, priceKopiyky ?? null, isTaxExempt);
-    if (discount) db.addDiscount(id, discount.lessonsCount, discount.totalPriceKopiyky, null);
+    for (const discount of discounts) addDiscount(id, discount);
     if (balance > 0) {
       // Money with no price behind it cannot be put in the ledger: the student is
       // refused as a whole rather than created with a balance nobody paid for.
@@ -100,6 +89,58 @@ function deleteStudent(studentId, refundAdvance = false) {
     const open = db.getStudentAdvance(studentId).lessons;
     if (refundAdvance && open > 0) adjustBalance(studentId, -open, null);
     db.deleteStudent(studentId);
+  });
+}
+
+// DISCOUNTS
+
+/**
+ * A package of a student, or with no student a discount for everybody (a template
+ * when isTemplate). It costs totalPriceKopiyky, or percent less than the lessons would.
+ */
+function addDiscount(studentId, discount) {
+  const { lessonsCount, totalPriceKopiyky = null, percent = null } = discount;
+  const { description = null, isTemplate = false } = discount;
+  const isPriced =
+    percent === null
+      ? Number.isInteger(totalPriceKopiyky) && totalPriceKopiyky >= 0
+      : totalPriceKopiyky === null && Number.isInteger(percent) && percent > 0 && percent < 100;
+  if (!Number.isInteger(lessonsCount) || lessonsCount < 2 || !isPriced) {
+    throw new Error(`malformed discount: ${JSON.stringify(discount)}`);
+  }
+  return transaction(() => {
+    if (!isTemplate && db.hasDiscount(studentId, lessonsCount)) {
+      throw new Rejection(REASON.sameDiscount);
+    }
+    return db.addDiscount(studentId, lessonsCount, totalPriceKopiyky, description, {
+      percent,
+      isTemplate,
+    });
+  });
+}
+
+/** Pause a package, or bring it back. */
+function toggleDiscount(discountId) {
+  transaction(() => {
+    const discount = db.getDiscount(discountId);
+    if (!discount.is_active && db.hasDiscount(discount.student_id, discount.lessons_count)) {
+      throw new Rejection(REASON.sameDiscount);
+    }
+    db.toggleDiscountActive(discountId);
+  });
+}
+
+/** Give a template to everybody, or make one of a discount for everybody. */
+function setDiscountTemplate(discountId, isTemplate) {
+  transaction(() => {
+    const discount = db.getDiscount(discountId);
+    if (!discount || discount.student_id !== null) {
+      throw new Error(`not a common discount: ${discountId}`);
+    }
+    if (!isTemplate && db.hasDiscount(null, discount.lessons_count)) {
+      throw new Rejection(REASON.sameDiscount);
+    }
+    db.setDiscountTemplate(discountId, isTemplate);
   });
 }
 
@@ -381,6 +422,9 @@ module.exports = {
   isLessonOver,
   addStudent,
   deleteStudent,
+  addDiscount,
+  setDiscountTemplate,
+  toggleDiscount,
   payForLessons,
   adjustBalance,
   editPayment,

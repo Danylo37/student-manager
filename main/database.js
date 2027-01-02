@@ -109,6 +109,8 @@ function addMissingColumns() {
     ['payment_bundles', 'refund_of', 'INTEGER'],
     ['payment_bundles', 'regular_price', 'INTEGER'],
     ['balance_history', 'note', 'TEXT'],
+    ['discounts', 'percent', 'INTEGER'],
+    ['discounts', 'is_template', 'INTEGER DEFAULT 0'],
     // Every lesson that existed before trial lessons was a normal paid one.
     ['lessons', 'is_trial', 'INTEGER DEFAULT 0'],
     // Intents decided on before the history window existed stay without a line.
@@ -724,7 +726,8 @@ function deleteStudentPrice(priceId) {
 
 /**
  * What a payment for N lessons costs and what it is made of. A package for that
- * count covers everything at its own price. Otherwise the oldest unpaid lessons
+ * count covers everything at its own price, or takes its percent off what follows,
+ * to a whole hryvnia. Otherwise the oldest unpaid lessons
  * cost what they cost on their date and the rest goes at today's price, so a
  * raise never touches lessons given before it.
  * @returns {{total: number, discount: object|null, debtLessons: number, parts: Array<{
@@ -738,13 +741,15 @@ function quotePayment(studentId, lessons, totalPriceKopiyky = null) {
   const current = getStudentCurrentPrice(studentId)?.price ?? null;
   const discount =
     totalPriceKopiyky === null ? (findApplicableDiscount(studentId, lessons) ?? null) : null;
-  const fixed = totalPriceKopiyky ?? discount?.total_price ?? null;
-
-  if (fixed !== null) {
+  const isPercent = discount?.percent != null;
+  const asPackage = (total) => {
     const lessonIds = debts.map((lesson) => lesson.id);
-    const parts = [{ lessons, total: fixed, regularPrice: current, lessonIds }];
-    return { total: fixed, discount, debtLessons: debts.length, parts };
-  }
+    const parts = [{ lessons, total, regularPrice: current, lessonIds }];
+    return { total, discount, debtLessons: debts.length, parts };
+  };
+
+  if (totalPriceKopiyky !== null) return asPackage(totalPriceKopiyky);
+  if (discount && !isPercent) return asPackage(discount.total_price);
 
   const byPrice = new Map();
   const add = (price, count, lessonIds) => {
@@ -766,6 +771,7 @@ function quotePayment(studentId, lessons, totalPriceKopiyky = null) {
   }
   const parts = [...byPrice.values()];
   const total = parts.reduce((sum, part) => sum + part.total, 0);
+  if (isPercent) return asPackage(Math.round((total * (100 - discount.percent)) / 10000) * 100);
   return { total, discount: null, debtLessons: debts.length, parts };
 }
 
@@ -1357,7 +1363,7 @@ function getDiscounts(studentId) {
     .prepare(
       `
     SELECT * FROM discounts
-    WHERE student_id = ? OR student_id IS NULL
+    WHERE student_id = ? OR (student_id IS NULL AND is_template = 0)
     ORDER BY CASE WHEN student_id IS NULL THEN 1 ELSE 0 END ASC, lessons_count ASC
   `,
     )
@@ -1370,16 +1376,46 @@ function getGlobalDiscounts() {
     .all();
 }
 
-function addDiscount(studentId, lessonsCount, totalPriceKopiyky, description) {
+/** Lessons at a fixed total, or with a percent at that much off the student's own price. */
+function addDiscount(studentId, lessonsCount, totalPriceKopiyky, description, options = {}) {
+  const { percent = null, isTemplate = false } = options;
   const result = db
     .prepare(
       `
-    INSERT INTO discounts (student_id, lessons_count, total_price, description)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO discounts (student_id, lessons_count, total_price, percent, is_template, description)
+    VALUES (?, ?, ?, ?, ?, ?)
   `,
     )
-    .run(studentId ?? null, lessonsCount, totalPriceKopiyky, description ?? null);
+    .run(
+      studentId ?? null,
+      lessonsCount,
+      totalPriceKopiyky ?? 0,
+      percent,
+      isTemplate ? 1 : 0,
+      description ?? null,
+    );
   return { id: result.lastInsertRowid };
+}
+
+function getDiscount(discountId) {
+  return db.prepare('SELECT * FROM discounts WHERE id = ?').get(discountId);
+}
+
+/** Another active discount for this count with the same owner: a student, or everybody. */
+function hasDiscount(studentId, lessonsCount) {
+  return !!db
+    .prepare(
+      `SELECT 1 FROM discounts
+       WHERE student_id IS ? AND is_template = 0 AND is_active = 1 AND lessons_count = ?`,
+    )
+    .get(studentId ?? null, lessonsCount);
+}
+
+function setDiscountTemplate(discountId, isTemplate) {
+  db.prepare('UPDATE discounts SET is_template = ?, is_active = 1 WHERE id = ?').run(
+    isTemplate ? 1 : 0,
+    discountId,
+  );
 }
 
 function deleteDiscount(discountId) {
@@ -1396,7 +1432,8 @@ function findApplicableDiscount(studentId, count) {
       .prepare(
         `
     SELECT * FROM discounts
-    WHERE (student_id = ? OR student_id IS NULL) AND is_active = 1 AND lessons_count = ?
+    WHERE (student_id = ? OR (student_id IS NULL AND is_template = 0))
+      AND is_active = 1 AND lessons_count = ?
     ORDER BY CASE WHEN student_id IS NULL THEN 1 ELSE 0 END ASC LIMIT 1
   `,
       )
@@ -2471,6 +2508,9 @@ module.exports = {
   getDiscounts,
   getGlobalDiscounts,
   addDiscount,
+  getDiscount,
+  hasDiscount,
+  setDiscountTemplate,
   deleteDiscount,
   toggleDiscountActive,
   findApplicableDiscount,

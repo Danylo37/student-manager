@@ -68,15 +68,17 @@ export interface PaymentBundle {
 }
 
 /**
- * Discount bundle rule.
- * student_id = null → global (applies to all students).
- * Example: lessons_count=3, total_price=100000 kopiyky → 3 lessons for 1000.00 ₴
+ * A discount for exactly lessons_count lessons paid at once: a fixed total, or a
+ * percent off the student's own price. student_id = null: for everybody, or with
+ * is_template one that waits to be copied to a student.
  */
 export interface Discount {
   id: number;
   student_id: number | null;
   lessons_count: number;
-  total_price: number; // kopiyky
+  total_price: number; // kopiyky, 0 with a percent
+  percent: number | null;
+  is_template: number;
   description: string | null;
   is_active: number;
   created_at: string;
@@ -255,9 +257,13 @@ export interface BalanceTotals {
 // # API TYPES
 
 /** A package written together with a new student: N lessons for a fixed total. */
+/** Either a total or a percent. */
 export interface DiscountInput {
   lessonsCount: number;
-  totalPriceKopiyky: number;
+  totalPriceKopiyky: number | null;
+  percent: number | null;
+  description?: string | null;
+  isTemplate?: boolean;
 }
 
 /** When the starting balance was paid, and whether it counts as income. */
@@ -293,7 +299,7 @@ export interface ElectronAPI {
     balance: number,
     priceKopiyky?: number | null,
     isTaxExempt?: boolean,
-    discount?: DiscountInput | null,
+    discounts?: DiscountInput[],
     payment?: StartingPayment | null,
   ) => Promise<{ id: number; name: string; balance: number }>;
   updateBalance: (
@@ -322,12 +328,8 @@ export interface ElectronAPI {
   // Discounts (total_price in kopiyky)
   getDiscounts: (studentId: number) => Promise<Discount[]>;
   getGlobalDiscounts: () => Promise<Discount[]>;
-  addDiscount: (
-    studentId: number | null,
-    lessonsCount: number,
-    totalPriceKopiyky: number,
-    description?: string | null,
-  ) => Promise<{ id: number }>;
+  addDiscount: (studentId: number | null, discount: DiscountInput) => Promise<{ id: number }>;
+  setDiscountTemplate: (discountId: number, isTemplate: boolean) => Promise<void>;
   deleteDiscount: (discountId: number) => Promise<void>;
   toggleDiscountActive: (discountId: number) => Promise<void>;
   getPaymentQuote: (studentId: number, count: number) => Promise<PaymentQuote | null>;
@@ -536,7 +538,7 @@ export interface AppState {
     balance: number,
     priceKopiyky?: number | null,
     isTaxExempt?: boolean,
-    discount?: DiscountInput | null,
+    discounts?: DiscountInput[],
     payment?: StartingPayment | null,
   ) => Promise<Student>;
   deleteStudent: (studentId: number, refundAdvance: boolean) => Promise<void>;

@@ -138,8 +138,12 @@ function viaHandlers(tree) {
     tree,
     attempt,
     removeStudent: removeStudent(tree),
-    addStudent: async (name, balance, price, exempt = false, discount = null) =>
-      (await call('db:add-student', name, balance, price, exempt, discount)).id,
+    addStudent: async (name, balance, price, exempt = false, discount = null) => {
+      // One package until 1.7, a list since then
+      const packages =
+        tree.handlers['db:set-discount-template'] && discount ? [discount] : discount;
+      return (await call('db:add-student', name, balance, price, exempt, packages)).id;
+    },
     pay: (studentId, lessons, total = null) =>
       call('db:pay-for-lessons', studentId, lessons, total),
     adjust: (studentId, lessons) => call('db:update-balance', studentId, lessons),
@@ -1530,6 +1534,90 @@ async function checkTaxes(tree) {
   return pairs;
 }
 
+/** Percent discounts, the ones for everybody, templates, and the settings. */
+async function checkDiscounts(tree) {
+  const { db } = tree;
+  const t = viaHandlers(tree);
+  const call = async (channel, ...args) => tree.handlers[channel]({}, ...args);
+  const pairs = [];
+  const check = (name, actual, expected) =>
+    pairs.push([name, JSON.stringify(actual) === JSON.stringify(expected)]);
+  const refused = async (name, ...request) =>
+    pairs.push([`отказ: ${name}`, (await attempt(() => call(...request))) !== null]);
+  const add = (student, lessonsCount, percent, extra = {}) =>
+    call('db:add-discount', student, { lessonsCount, percent, ...extra });
+  const quote = (student, lessons) => db.quotePayment(student, lessons)?.total ?? null;
+
+  const cheap = await t.addStudent('Аня', 0, 33333);
+  const dear = await t.addStudent('Боря', 0, 50000);
+  const { id } = await add(null, 10, 10);
+  check('10% от своей цены, до гривны', [quote(cheap, 10), quote(dear, 10)], [300000, 450000]);
+  check('только ровно 10', [quote(dear, 9), quote(dear, 11)], [450000, 550000]);
+
+  await add(dear, 10, 25);
+  check('пакет ученика важнее общего', [quote(cheap, 10), quote(dear, 10)], [300000, 375000]);
+  await refused('второй пакет на 10', 'db:add-discount', dear, { lessonsCount: 10, percent: 5 });
+  await refused('вторая общая на 10', 'db:add-discount', null, { lessonsCount: 10, percent: 5 });
+
+  await call('db:set-discount-template', id, true);
+  check('заготовка сама не действует', quote(cheap, 10), 333330);
+  check('и не видна ученику', (await call('db:get-discounts', cheap)).length, 0);
+  await add(null, 10, 20);
+  await refused('заготовка на занятое количество', 'db:set-discount-template', id, false);
+
+  for (const bad of [
+    { lessonsCount: 1, percent: 10 },
+    { lessonsCount: 5, percent: 0 },
+    { lessonsCount: 5, percent: 100 },
+    { lessonsCount: 5, percent: 10, totalPriceKopiyky: 100 },
+    { lessonsCount: 5 },
+  ]) {
+    await refused(`скидка ${JSON.stringify(bad)}`, 'db:add-discount', null, bad);
+  }
+
+  // Two lessons owed at 400, then the price goes up to 500
+  const debtor = await t.addStudent('Вера', 0, 40000);
+  await given(t, debtor, 2);
+  priceFrom(tree, debtor, 50000, at(5));
+  await add(null, 4, 10);
+  check('процент от долга по старой цене', quote(debtor, 4), 162000);
+  await t.pay(debtor, 4);
+  check('касса получила эту сумму', db.getCashStats(...WIDE).total, 162000);
+
+  const noPrice = await t.addStudent('Без цены', 0, null);
+  check('без цены процента нет', quote(noPrice, 10), null);
+
+  const packages = [
+    { lessonsCount: 8, percent: 10 },
+    { lessonsCount: 5, totalPriceKopiyky: 200000 },
+  ];
+  const { id: fresh } = await call('db:add-student', 'Галя', 8, 50000, false, packages, null);
+  check('баланс по пакету из формы', db.getCashStats(...WIDE).total, 162000 + 360000);
+  check('оба пакета записаны', quote(fresh, 5), 200000);
+  const twice = [packages[0], packages[0]];
+  await refused('одинаковые пакеты', 'db:add-student', 'Дима', 0, 50000, false, twice, null);
+  check('ученик не создан', db.getStudents().filter((s) => s.name === 'Дима').length, 0);
+
+  check('настройки по умолчанию', db.getSettings(), {
+    defaultPrice: null,
+    defaultBalance: 0,
+    workFrom: 9,
+    workTo: 21,
+  });
+  await call('db:save-settings', { workTo: 24, defaultPrice: 35000 });
+  await call('db:save-settings', { defaultPrice: null });
+  const { defaultPrice, workTo } = db.getSettings();
+  check('сохраняются по одной', [defaultPrice, workTo], [null, 24]);
+  await refused('конец раньше начала', 'db:save-settings', { workTo: 9 });
+  await refused('25 часов', 'db:save-settings', { workTo: 25 });
+  await refused('отрицательный баланс', 'db:save-settings', { defaultBalance: -1 });
+  check('отказ ничего не записал', db.getSettings().workTo, 24);
+
+  const problems = ledgerProblems(tree);
+  pairs.push([`учёт сходится${problems.map((x) => `\n      ${x}`).join('')}`, !problems.length]);
+  return pairs;
+}
+
 /** Random actions in random order: the ledger has to add up after each one. */
 async function checkRandom(tree) {
   const t = viaHandlers(tree);
@@ -1543,6 +1631,7 @@ async function checkRandom(tree) {
   const students = [];
   for (let i = 0; i < 4; i++) students.push(await t.addStudent(`У${i}`, random(4), 30001 + i));
   tree.db.addDiscount(null, 5, 133337, null);
+  tree.db.addDiscount(null, 3, 0, null, { percent: 7 });
   let slot = 0;
   let done = 0;
   let refusals = 0;
@@ -1599,7 +1688,8 @@ async function checkRandom(tree) {
 const PAYMENT_CHECKS = new Set([checkExactPrices, checkPaymentChanges, checkEdges, checkRandom]);
 const isNewerThan = (check, old) =>
   (PAYMENT_CHECKS.has(check) && !old.handlers['db:edit-payment']) ||
-  (check === checkTaxes && !old.handlers['db:set-tax-rate']);
+  (check === checkTaxes && !old.handlers['db:set-tax-rate']) ||
+  (check === checkDiscounts && !old.handlers['db:set-discount-template']);
 
 async function main() {
   const args = process.argv.slice(2);
@@ -1638,6 +1728,7 @@ async function main() {
     ['правка, удаление и корректировки оплат', checkPaymentChanges],
     ['редкие случаи', checkEdges],
     ['налоги по месяцам и сплаченные кварталы', checkTaxes],
+    ['скидки в процентах и настройки', checkDiscounts],
     ['случайные действия с деньгами', checkRandom],
   ];
   for (const [title, check] of checks) {

@@ -27,7 +27,7 @@ interface UseStudentsReturn {
     balance: number,
     price?: number | null,
     isTaxExempt?: boolean,
-    discount?: DiscountInput | null,
+    discounts?: DiscountInput[],
     payment?: StartingPayment | null,
   ) => Promise<Student>;
   deleteStudent: (studentId: number, refundAdvance: boolean) => Promise<void>;
