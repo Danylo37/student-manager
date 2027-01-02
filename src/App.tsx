@@ -15,7 +15,6 @@ import DiscountsModal from './components/Modals/DiscountsModal';
 import SyncSettingsModal from './components/Modals/SyncSettingsModal';
 import SyncHistoryModal from './components/Modals/SyncHistoryModal';
 import BackupsModal from './components/Modals/BackupsModal';
-import EsvReminderModal from './components/Modals/EsvReminderModal';
 import WhatsNewModal from './components/Modals/WhatsNewModal';
 import { NotificationProvider } from './components/common/NotificationProvider';
 import CloudSync from './components/common/CloudSync';
@@ -60,7 +59,6 @@ function App() {
         <SyncSettingsModal />
         <SyncHistoryModal />
         <BackupsModal />
-        <EsvReminderModal />
         <WhatsNewModal />
       </div>
     </NotificationProvider>

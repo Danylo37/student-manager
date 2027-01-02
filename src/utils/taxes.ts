@@ -22,13 +22,6 @@ export const TAXES: { key: TaxKind; label: string; short: string }[] = [
 /** The month of a rate that has been there from the very beginning. */
 export const FIRST_MONTH = '0000-01';
 
-const ESV_PERCENT = 22;
-
-/** Minimum wages set by the state budget, offered when ЄСВ is updated in a new year. */
-export const MIN_WAGES: Record<number, number> = { 2026: 864700, 2027: 954600 };
-
-export const esvOfWage = (wage: number) => Math.round((wage * ESV_PERCENT) / 100);
-
 export const monthOf = (date: Date) => formatDate(date, 'yyyy-MM');
 
 export function monthStart(month: string): Date {
@@ -48,12 +41,10 @@ export const quarterOf = (date: Date) => quarterOfMonth(monthOf(date));
 export const quarterLabel = (quarter: string) =>
   `${quarter.slice(6)} квартал ${quarter.slice(0, 4)}`;
 
-const rowAt = (rates: TaxRate[], tax: TaxKind, month: string) =>
-  rates.filter((r) => r.tax === tax && r.month <= month).pop();
-
 /** What a tax costs in a month: percent, or kopiyky for ЄСВ. */
-export const rateAt = (rates: TaxRate[], tax: TaxKind, month: string) =>
-  rowAt(rates, tax, month)?.value ?? 0;
+export function rateAt(rates: TaxRate[], tax: TaxKind, month: string): number {
+  return rates.filter((r) => r.tax === tax && r.month <= month).pop()?.value ?? 0;
+}
 
 /** Whether taxes have ever been switched on. */
 export const hasAnyTax = (rates: TaxRate[]) => rates.some((r) => r.value > 0);
@@ -163,15 +154,4 @@ export function taxChangeRow({ id, quarter, action, before, after, created_at }:
     lines,
   };
   return row;
-}
-
-/**
- * The year ЄСВ has to be checked in: it is being paid, but by an amount from
- * before this year's minimum wage. null when there is nothing to remind of.
- */
-export function esvYearToCheck(rates: TaxRate[], now: Date = new Date()): number | null {
-  const year = now.getFullYear();
-  const current = rowAt(rates, 'esv', monthOf(now));
-  if (!current?.value || current.month >= `${year}-01`) return null;
-  return MIN_WAGES[year] && current.value === esvOfWage(MIN_WAGES[year]) ? null : year;
 }
