@@ -123,4 +123,5 @@ contextBridge.exposeInMainWorld('electron', {
 
   // Updates
   getReleaseNotes: () => ipcRenderer.invoke('app:get-release-notes'),
+  getReleases: () => ipcRenderer.invoke('app:get-releases'),
 });

@@ -5,7 +5,7 @@ const actions = require('./actions');
 const backup = require('./backup');
 const { Rejection } = require('./rejection');
 const logger = require('./logger');
-const { initUpdater, consumeReleaseNotes, RELEASES_PAGE } = require('./updater');
+const { initUpdater, consumeReleaseNotes, listReleases, RELEASES_PAGE } = require('./updater');
 const sync = require('./sync/client');
 const intents = require('./sync/intents');
 
@@ -125,6 +125,7 @@ function registerIpcHandlers() {
 
   // # App
   handle('app:get-release-notes', () => consumeReleaseNotes());
+  handle('app:get-releases', () => listReleases());
 
   // # Students
   handle('db:get-students', () => db.getStudents());

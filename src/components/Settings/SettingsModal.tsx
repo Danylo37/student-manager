@@ -1,5 +1,6 @@
 import useAppStore from '@/store/appStore';
 import Modal from '../Modals/Modal';
+import AboutSettings from './AboutSettings';
 import BackupSettings from './BackupSettings';
 import CloudSettings from './CloudSettings';
 import DiscountSettings from './DiscountSettings';
@@ -14,6 +15,7 @@ const TABS: { key: SettingsTab; label: string; Panel: ComponentType }[] = [
   { key: 'taxes', label: 'Податки', Panel: TaxSettings },
   { key: 'cloud', label: 'Хмара', Panel: CloudSettings },
   { key: 'backups', label: 'Резервні копії', Panel: BackupSettings },
+  { key: 'about', label: 'Що нового', Panel: AboutSettings },
 ];
 
 function SettingsModal() {

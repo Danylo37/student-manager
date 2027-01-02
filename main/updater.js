@@ -14,6 +14,7 @@ const notesFile = path.join(app.getPath('userData'), 'pending-release-notes.json
 
 const REPOSITORY = 'Danylo37/student-manager';
 const RELEASES_PAGE = `https://github.com/${REPOSITORY}/releases`;
+const releasesFile = path.join(app.getPath('userData'), 'releases.json');
 
 // GitHub hands the notes over as rendered HTML, or as a list of versions when
 // several releases are being skipped at once.
@@ -59,6 +60,40 @@ function consumeReleaseNotes() {
   }
 }
 
+/** Every published release, newest first; without a connection the list saved last time. */
+async function listReleases() {
+  let releases = [];
+  let isFresh = false;
+  try {
+    const response = await fetch(
+      `https://api.github.com/repos/${REPOSITORY}/releases?per_page=100`,
+      { signal: AbortSignal.timeout(8000) },
+    );
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+    releases = (await response.json())
+      .filter((release) => !release.draft && !release.prerelease)
+      .map((release) => ({
+        version: release.tag_name.replace(/^v/, ''),
+        publishedAt: release.published_at,
+        notes: release.body ?? '',
+      }));
+    isFresh = true;
+    fs.writeFileSync(releasesFile, JSON.stringify(releases));
+  } catch (error) {
+    logger.warn('Releases not refreshed', { error: error.message });
+    if (!isFresh) releases = savedReleases();
+  }
+  return { current: app.getVersion(), releases, isFresh };
+}
+
+function savedReleases() {
+  try {
+    return JSON.parse(fs.readFileSync(releasesFile, 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
 function initUpdater() {
   if (!app.isPackaged) return;
 
@@ -92,4 +127,4 @@ function initUpdater() {
     .catch((error) => logger.error('Update check failed', { error: error.message }));
 }
 
-module.exports = { initUpdater, consumeReleaseNotes, RELEASES_PAGE };
+module.exports = { initUpdater, consumeReleaseNotes, listReleases, RELEASES_PAGE };

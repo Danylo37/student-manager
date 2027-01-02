@@ -413,11 +413,20 @@ export interface ElectronAPI {
 
   // Updates
   getReleaseNotes: () => Promise<ReleaseNotes | null>;
+  getReleases: () => Promise<ReleaseList>;
 }
 
 export interface ReleaseNotes {
   version: string;
   notes: string;
+}
+
+export interface ReleaseList {
+  /** The version that is running. */
+  current: string;
+  releases: (ReleaseNotes & { publishedAt: string })[]; // newest first
+  /** False when GitHub did not answer and the list is the one saved before. */
+  isFresh: boolean;
 }
 
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly' | 'quarterly';
@@ -493,7 +502,7 @@ export interface ModalState {
 }
 
 export type ModalName = keyof ModalState;
-export type SettingsTab = 'general' | 'discounts' | 'taxes' | 'cloud' | 'backups';
+export type SettingsTab = 'general' | 'discounts' | 'taxes' | 'cloud' | 'backups' | 'about';
 export type Theme = 'default' | 'purple';
 export type AppView = 'calendar' | 'finance';
 
