@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import useAppStore from '@/store/appStore';
 import { TimePickerInput } from '../common/DateTimePicker';
+import useOffHours from '@/hooks/useOffHours';
+import { defaultHour } from '@/utils/workHours';
 import { useNotification } from '../common/NotificationProvider';
 import { submitOnEnter } from '@/utils/keyboard';
 import Modal from './Modal';
@@ -35,7 +37,9 @@ function ScheduleModal() {
   const toggleScheduleActive = useAppStore((state) => state.toggleScheduleActive);
   const autoCreateLessons = useAppStore((state) => state.autoCreateLessons);
   const schedules = useAppStore((state) => state.schedules);
+  const settings = useAppStore((state) => state.settings);
   const { showToast } = useNotification();
+  const confirmOffHours = useOffHours();
 
   const [dayOfWeek, setDayOfWeek] = useState<number>(0);
   const [time, setTime] = useState<Date | null>(null);
@@ -46,10 +50,10 @@ function ScheduleModal() {
   useEffect(() => {
     if (isOpen && !time) {
       const defaultTime = new Date();
-      defaultTime.setHours(14, 0, 0, 0);
+      defaultTime.setHours(defaultHour(settings), 0, 0, 0);
       setTime(defaultTime);
     }
-  }, [isOpen, time]);
+  }, [isOpen, time, settings]);
 
   useEffect(() => {
     if (!isOpen || !selectedStudent) return;
@@ -74,6 +78,8 @@ function ScheduleModal() {
       return;
     }
 
+    if (!(await confirmOffHours(time))) return;
+
     setLoading(true);
 
     try {
@@ -87,7 +93,7 @@ function ScheduleModal() {
       showToast(`Додано: ${dayLabel} о ${timeString}!`, 'success');
 
       const defaultTime = new Date();
-      defaultTime.setHours(14, 0, 0, 0);
+      defaultTime.setHours(defaultHour(settings), 0, 0, 0);
       setTime(defaultTime);
       setDayOfWeek(0);
     } catch (err) {
@@ -147,7 +153,7 @@ function ScheduleModal() {
   const handleClose = (): void => {
     setError(null);
     const defaultTime = new Date();
-    defaultTime.setHours(14, 0, 0, 0);
+    defaultTime.setHours(defaultHour(settings), 0, 0, 0);
     setTime(defaultTime);
     setDayOfWeek(0);
     closeModal('schedule');

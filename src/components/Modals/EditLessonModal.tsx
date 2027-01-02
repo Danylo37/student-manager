@@ -4,6 +4,7 @@ import useLessons from '@/hooks/useLessons';
 import { getLessonStatus, getStatusLabel, shouldBeCompleted } from '@/utils/lessonStatus';
 import { DatePickerInput, TimePickerInput } from '../common/DateTimePicker';
 import LessonPrice from '../common/LessonPrice';
+import useOffHours from '@/hooks/useOffHours';
 import { useNotification } from '../common/NotificationProvider';
 import { submitOnEnter } from '@/utils/keyboard';
 import { rejectionReason } from '@/utils/ipc';
@@ -19,6 +20,7 @@ function EditLessonModal() {
   const { updateLesson, deleteLesson } = useLessons();
   const updateStudentName = useAppStore((state) => state.updateStudentName);
   const { showToast, showConfirm } = useNotification();
+  const confirmOffHours = useOffHours();
 
   const [date, setDate] = useState<Date | null>(null);
   const [time, setTime] = useState<Date | null>(null);
@@ -49,6 +51,9 @@ function EditLessonModal() {
       setError('Вкажіть дату та час');
       return;
     }
+
+    const sameHour = new Date(selectedLesson.datetime).getHours() === time.getHours();
+    if (!sameHour && !(await confirmOffHours(time))) return;
 
     setLoading(true);
     setError(null);

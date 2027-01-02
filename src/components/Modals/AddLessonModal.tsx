@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import useAppStore from '@/store/appStore';
 import useStudents from '@/hooks/useStudents';
 import useLessons from '@/hooks/useLessons';
+import useOffHours from '@/hooks/useOffHours';
 import { useNotification } from '../common/NotificationProvider';
 import { shouldBeCompleted } from '@/utils/lessonStatus';
 import { DatePickerInput, TimePickerInput } from '../common/DateTimePicker';
@@ -21,6 +22,7 @@ function AddLessonModal() {
   const { students } = useStudents();
   const { addLesson, getNextTimeSlot } = useLessons();
   const { showToast } = useNotification();
+  const confirmOffHours = useOffHours();
 
   const [studentId, setStudentId] = useState<string>('');
   const [isTrial, setIsTrial] = useState<boolean>(false);
@@ -51,7 +53,9 @@ function AddLessonModal() {
         setTime(timeDate);
       }
     }
-  }, [isOpen, getNextTimeSlot, prefilledDateTime, prefilledStudentId]);
+    // Without getNextTimeSlot: it changes with the lessons and the working hours, and
+    // the form that is already open must keep what was typed
+  }, [isOpen, prefilledDateTime, prefilledStudentId]);
 
   const handleDateChange = (newDate: Date | null): void => {
     setDate(newDate);
@@ -78,6 +82,10 @@ function AddLessonModal() {
       setError('Вкажіть дату та час');
       return;
     }
+
+    // A grey hour clicked in the calendar has been asked about already
+    const asked = prefilledDateTime?.getHours() === time.getHours();
+    if (!asked && !(await confirmOffHours(time))) return;
 
     setLoading(true);
     setError(null);
@@ -132,10 +140,10 @@ function AddLessonModal() {
   const datetime =
     date && time
       ? (() => {
-        const dt = new Date(date);
-        dt.setHours(time.getHours(), time.getMinutes(), 0, 0);
-        return dt;
-      })()
+          const dt = new Date(date);
+          dt.setHours(time.getHours(), time.getMinutes(), 0, 0);
+          return dt;
+        })()
       : null;
   const isPastTime = datetime ? shouldBeCompleted(datetime.toISOString(), isTrial) : false;
 
@@ -213,16 +221,12 @@ function AddLessonModal() {
         {/* Date and time */}
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Дата *
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Дата *</label>
             <DatePickerInput value={date} onChange={handleDateChange} />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Час *
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Час *</label>
             <TimePickerInput value={time} onChange={setTime} />
           </div>
         </div>
@@ -244,20 +248,19 @@ function AddLessonModal() {
         {/* Payment info */}
         {selectedStudent && (
           <div
-            className={`p-4 rounded-lg ${selectedStudent.balance > 0
-              ? 'bg-green-50 border border-green-200'
-              : 'bg-yellow-50 border border-yellow-200'
-              }`}
+            className={`p-4 rounded-lg ${
+              selectedStudent.balance > 0
+                ? 'bg-green-50 border border-green-200'
+                : 'bg-yellow-50 border border-yellow-200'
+            }`}
           >
             {selectedStudent.balance > 0 ? (
               <div className="text-green-800 text-sm">
-                ✓ Урок буде позначено як оплачений (баланс:{' '}
-                {selectedStudent.balance})
+                ✓ Урок буде позначено як оплачений (баланс: {selectedStudent.balance})
               </div>
             ) : (
               <div className="text-yellow-800 text-sm">
-                ⚠️ Недостатньо балансу. Після проведення уроку баланс стане
-                від'ємним
+                ⚠️ Недостатньо балансу. Після проведення уроку баланс стане від'ємним
               </div>
             )}
           </div>

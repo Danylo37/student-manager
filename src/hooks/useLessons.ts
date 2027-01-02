@@ -1,6 +1,7 @@
 import { useMemo, useCallback } from 'react';
 import useAppStore from '@/store/appStore';
 import { isSameDayAs, formatDate } from '../utils/dateHelpers';
+import { defaultHour, hourLabel } from '../utils/workHours';
 import { getLessonStatus, LessonStatus } from '../utils/lessonStatus';
 import type { Lesson, AddLessonData, UpdateLessonData } from '@/types';
 
@@ -61,6 +62,7 @@ function useLessons(): UseLessonsReturn {
   const lessonsLoading = useAppStore((state) => state.lessonsLoading);
   const lessonsError = useAppStore((state) => state.lessonsError);
   const currentWeek = useAppStore((state) => state.currentWeek);
+  const settings = useAppStore((state) => state.settings);
 
   // Get actions from store
   const loadLessons = useAppStore((state) => state.loadLessons);
@@ -183,6 +185,13 @@ function useLessons(): UseLessonsReturn {
       const dayLessons = getLessonsForDate(date);
       const today = new Date();
       const isToday = isSameDayAs(date, today);
+      const { workFrom, workTo } = settings;
+      const defaultTime = hourLabel(defaultHour(settings));
+      const onNextDay = (day: Date): TimeSlotResult => {
+        const nextDay = new Date(day);
+        nextDay.setDate(nextDay.getDate() + 1);
+        return { time: defaultTime, date: nextDay };
+      };
 
       // Helper function to calculate next time slot based on current time
       const getNextTimeSlotFromNow = (baseDate: Date): TimeSlotResult => {
@@ -190,23 +199,17 @@ function useLessons(): UseLessonsReturn {
         const currentHour = now.getHours();
         const currentMinutes = now.getMinutes();
 
-        const nextHour = currentMinutes > 0 ? currentHour + 1 : currentHour;
+        const nextHour = Math.max(currentMinutes > 0 ? currentHour + 1 : currentHour, workFrom);
 
-        if (nextHour > 20) {
-          const nextDay = new Date(baseDate);
-          nextDay.setDate(nextDay.getDate() + 1);
-          return { time: '14:00', date: nextDay };
-        }
-
-        const hours = String(nextHour).padStart(2, '0');
-        return { time: `${hours}:00`, date: baseDate };
+        if (nextHour >= workTo) return onNextDay(baseDate);
+        return { time: hourLabel(nextHour), date: baseDate };
       };
 
       if (dayLessons.length === 0) {
         if (isToday) {
           return getNextTimeSlotFromNow(date);
         }
-        return { time: '14:00', date };
+        return { time: defaultTime, date };
       }
 
       const lastLesson = dayLessons[dayLessons.length - 1];
@@ -218,18 +221,15 @@ function useLessons(): UseLessonsReturn {
         return getNextTimeSlotFromNow(date);
       }
 
-      if (lastTime.getHours() > 20 || (lastTime.getHours() === 20 && lastTime.getMinutes() > 0)) {
-        const nextDay = new Date(date);
-        nextDay.setDate(nextDay.getDate() + 1);
-        return { time: '14:00', date: nextDay };
-      }
+      if (!isSameDayAs(lastTime, date) || lastTime.getHours() >= workTo) return onNextDay(date);
+      if (lastTime.getHours() < workFrom) return { time: hourLabel(workFrom), date };
 
       const hours = String(lastTime.getHours()).padStart(2, '0');
       const minutes = String(lastTime.getMinutes()).padStart(2, '0');
 
       return { time: `${hours}:${minutes}`, date };
     },
-    [getLessonsForDate],
+    [getLessonsForDate, settings],
   );
 
   return {

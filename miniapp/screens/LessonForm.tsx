@@ -13,6 +13,7 @@ import type { Data } from '../hooks';
 import { lessonHint, lessonTitle } from '../lessonView';
 import type { Screen } from '../store';
 import useStore from '../store';
+import { confirm } from '../telegram';
 import {
   dayKey,
   findBusy,
@@ -73,8 +74,20 @@ export default function LessonForm({ data, now, mode }: { data: Data; now: Date;
   const named = moving || (trial ? studentName.trim() !== '' : studentId !== '');
   const valid = !!datetime && !taken && !unchanged && named;
 
+  const { workHours } = data.snapshot;
+  const hour = Number(time.slice(0, 2));
+  const offHours = !!workHours && (hour < workHours.from || hour >= workHours.to);
+
   const submit = async () => {
     if (!datetime || !valid || busy) return;
+    if (
+      offHours &&
+      !(await confirm(
+        `${time} поза годинами роботи (${workHours.from}:00-${workHours.to}:00). Усе одно поставити?`,
+      ))
+    ) {
+      return;
+    }
     setBusy(true);
     const ok = moving
       ? await send('lesson.move', { lessonId: moving.id, datetime, was: lessonHint(moving) })

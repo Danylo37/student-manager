@@ -1,8 +1,9 @@
 import DatePicker from 'react-datepicker';
 import { uk } from 'date-fns/locale';
-import { setHours, setMinutes } from 'date-fns';
 import 'react-datepicker/dist/react-datepicker.css';
 import './DateTimePicker.css';
+import useAppStore from '@/store/appStore';
+import { isWorkHour } from '@/utils/workHours';
 
 const FIELD_CLASS =
   'w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent';
@@ -95,17 +96,14 @@ interface TimePickerInputProps {
 }
 
 /**
- * Separate Time Picker with time restrictions (9:00 - 20:00)
+ * Separate Time Picker: any time of the day, the hours outside the working ones are grey
  */
 export function TimePickerInput({
   value,
   onChange,
   className = FIELD_CLASS,
 }: TimePickerInputProps) {
-  // Set min time to 9:00
-  const minTime = setHours(setMinutes(new Date(), 55), 8);
-  // Set max time to 20:00
-  const maxTime = setHours(setMinutes(new Date(), 0), 20);
+  const settings = useAppStore((state) => state.settings);
 
   return (
     <DatePicker
@@ -117,8 +115,7 @@ export function TimePickerInput({
       timeCaption="Час"
       dateFormat="HH:mm"
       locale={uk}
-      minTime={minTime}
-      maxTime={maxTime}
+      timeClassName={(time) => (isWorkHour(time.getHours(), settings) ? '' : 'off-hours')}
       className={className}
     />
   );

@@ -2,13 +2,12 @@ import { useMemo } from 'react';
 import { formatDate, formatDayOfWeekShort } from '@/utils/dateHelpers';
 import { isToday } from '@/utils/lessonStatus';
 import { lessonDurationMinutes } from '@shared/constants';
+import { isWorkHour } from '@/utils/workHours';
 import useLessons from '@/hooks/useLessons';
+import useOffHours from '@/hooks/useOffHours';
 import useAppStore from '@/store/appStore';
 import LessonCard from './LessonCard';
 import type { Lesson } from '@/types';
-
-// New lessons start within these hours
-const isBookable = (hour: number) => hour >= 9 && hour <= 20;
 
 interface DayColumnProps {
   date: Date;
@@ -28,6 +27,8 @@ interface LessonTime {
 function DayColumn({ date, timeSlots }: DayColumnProps) {
   const { getLessonsForDate } = useLessons();
   const openAddLessonModal = useAppStore((state) => state.openAddLessonModal);
+  const settings = useAppStore((state) => state.settings);
+  const confirmOffHours = useOffHours();
   const dayLessons = getLessonsForDate(date);
   const isTodayDate = isToday(date.toISOString());
 
@@ -56,12 +57,10 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
   /**
    * Handle click on time slot
    */
-  const handleTimeSlotClick = (hour: number): void => {
-    if (!isBookable(hour)) return;
-
+  const handleTimeSlotClick = async (hour: number): Promise<void> => {
     const datetime = new Date(date);
     datetime.setHours(hour, 0, 0, 0);
-    openAddLessonModal(datetime);
+    if (await confirmOffHours(datetime)) openAddLessonModal(datetime);
   };
 
   return (
@@ -109,16 +108,16 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
       <div className="flex-1 relative">
         {timeSlots.map((hour) => {
           const hourLessons = getLessonsForHour(hour);
-          const isNonClickable = !isBookable(hour);
+          const offHours = !isWorkHour(hour, settings);
 
           return (
             <div
               key={hour}
-              className={`h-20 border-b border-gray-200 relative p-2 transition-colors ${isNonClickable
-                ? 'cursor-not-allowed'
-                : `cursor-pointer ${hourLessons.length === 0 ? 'hover:bg-blue-50' : ''}`
-                }`}
-              onClick={() => handleTimeSlotClick(hour)}
+              className={`h-20 border-b border-gray-200 relative p-2 transition-colors cursor-pointer ${
+                offHours ? 'bg-gray-100' : ''
+              } ${hourLessons.length === 0 ? 'hover:bg-blue-50' : ''}`}
+              title={offHours ? 'Поза годинами роботи' : undefined}
+              onClick={() => void handleTimeSlotClick(hour)}
             >
               {/* Lessons in this hour */}
               {hourLessons.map(({ id, lesson, minuteOffset }) => {

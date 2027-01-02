@@ -28,6 +28,8 @@ export interface Snapshot {
   generatedAt: string;
   /** IANA zone of the desktop, e.g. "Europe/Kyiv". */
   timezone: string;
+  /** Whole hours a lesson may start in; a desktop before 1.7 does not send them. */
+  workHours?: { from: number; to: number };
   students: SnapshotStudent[];
   lessons: SnapshotLesson[];
 }

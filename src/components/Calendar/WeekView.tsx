@@ -1,9 +1,8 @@
 import { getWeekDays } from '@/utils/dateHelpers';
+import { hourLabel, isWorkHour } from '@/utils/workHours';
 import useLessons from '@/hooks/useLessons';
+import useAppStore from '@/store/appStore';
 import DayColumn from './DayColumn';
-
-const FIRST_HOUR = 9;
-const LAST_HOUR = 21;
 
 /**
  * Week view calendar component with time slots
@@ -11,12 +10,14 @@ const LAST_HOUR = 21;
  */
 function WeekView() {
   const { currentWeek, lessons } = useLessons();
+  const settings = useAppStore((state) => state.settings);
   const weekDays = getWeekDays(currentWeek);
 
-  // The phone can set any time, so the grid stretches to show every lesson of the week
+  // One hour around the working ones is there to click; further the grid stretches
+  // only for the lessons of this week
   const hours = lessons.map((lesson) => new Date(lesson.datetime).getHours());
-  const first = Math.min(FIRST_HOUR, ...hours);
-  const last = Math.max(LAST_HOUR, ...hours);
+  const first = Math.min(Math.max(settings.workFrom - 1, 0), ...hours);
+  const last = Math.max(Math.min(settings.workTo, 23), ...hours);
   const timeSlots = Array.from({ length: last - first + 1 }, (_, i) => first + i);
 
   return (
@@ -29,8 +30,10 @@ function WeekView() {
         {/* Time slots */}
         {timeSlots.map((hour) => (
           <div key={hour} className="h-20 border-b border-gray-200 px-3 py-2 text-right">
-            <span className="text-xs font-semibold text-gray-600">
-              {String(hour).padStart(2, '0')}:00
+            <span
+              className={`text-xs font-semibold ${isWorkHour(hour, settings) ? 'text-gray-600' : 'text-gray-400'}`}
+            >
+              {hourLabel(hour)}
             </span>
           </div>
         ))}

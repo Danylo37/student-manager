@@ -22,9 +22,11 @@ function windowRange(now = new Date()) {
 
 function buildSnapshot(now = new Date()) {
   const { start, end } = windowRange(now);
+  const { workFrom, workTo } = db.getSettings();
   return {
     generatedAt: now.toISOString(),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    workHours: { from: workFrom, to: workTo },
     students: db.getStudents().map((s) => ({
       id: s.id,
       name: s.name,
@@ -44,8 +46,10 @@ function buildSnapshot(now = new Date()) {
 }
 
 /** The content only: two snapshots of the same data hash the same whenever they were built. */
-function hashSnapshot({ timezone, students, lessons }) {
-  return createHash('sha256').update(JSON.stringify({ timezone, students, lessons })).digest('hex');
+function hashSnapshot({ timezone, workHours, students, lessons }) {
+  return createHash('sha256')
+    .update(JSON.stringify({ timezone, workHours, students, lessons }))
+    .digest('hex');
 }
 
 module.exports = { buildSnapshot, hashSnapshot };

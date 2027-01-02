@@ -2,6 +2,7 @@ import { useState } from 'react';
 import useAppStore from '@/store/appStore';
 import { useNotification } from '../common/NotificationProvider';
 import { kopiykyToInput, parseInputToKopiyky } from '@/utils/financials';
+import { hourLabel } from '@/utils/workHours';
 import type { AppSettings, Theme } from '@/types';
 
 const THEMES: { value: Theme; label: string; color: string }[] = [
@@ -10,7 +11,6 @@ const THEMES: { value: Theme; label: string; color: string }[] = [
 ];
 
 const HOURS = Array.from({ length: 25 }, (_, hour) => hour);
-const hourLabel = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 
 const fieldClass =
   'px-4 py-2 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-400';

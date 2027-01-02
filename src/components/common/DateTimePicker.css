@@ -117,3 +117,8 @@
 .react-datepicker__navigation:hover *::before {
   border-color: var(--picker-hover);
 }
+
+.react-datepicker__time-list-item.off-hours:not(.react-datepicker__time-list-item--selected) {
+  color: #9ca3af;
+  background-color: #f9fafb;
+}

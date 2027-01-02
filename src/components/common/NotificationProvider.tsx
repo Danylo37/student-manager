@@ -169,11 +169,15 @@ function ConfirmDialog({
   // Close on Escape; Enter only confirms when there is one way to go ahead
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onAnswer(null);
+      if (e.key === 'Escape') {
+        // The form under the dialog closes on Escape too
+        e.stopPropagation();
+        onAnswer(null);
+      }
       if (e.key === 'Enter' && choices.length === 1) onAnswer(choices[0].value);
     };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
+    document.addEventListener('keydown', handler, true);
+    return () => document.removeEventListener('keydown', handler, true);
   }, [onAnswer, choices]);
 
   const cancelButton = (
