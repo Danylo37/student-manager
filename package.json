@@ -1,6 +1,6 @@
 {
   "name": "student-manager",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Student management application with lesson scheduling",
   "main": "main/main.js",
   "scripts": {
