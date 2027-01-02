@@ -13,6 +13,9 @@ export function kopiykyToInput(kopiyky: number): string {
   return (kopiyky / 100).toFixed(2);
 }
 
+/** Like formatUAH, but whole hryvnias go without ",00". */
+export const formatShortUAH = (kopiyky: number): string => formatUAH(kopiyky).replace(',00', '');
+
 /** Format kopiyky as "1 234,56 ₴" (Ukrainian locale, always 2 decimals). */
 export function formatUAH(kopiyky: number): string {
   const hryvnias = kopiyky / 100;

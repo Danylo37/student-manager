@@ -3,107 +3,54 @@
 @tailwind utilities;
 
 @layer base {
-  /* Default theme stays as is (blue) */
+  /* The blue of tailwind.config.mjs, so a theme recolors every class that uses it */
   :root {
-    /* No overrides needed - use default Tailwind colors */
+    --blue-50: 239 246 255;
+    --blue-100: 219 234 254;
+    --blue-200: 191 219 254;
+    --blue-300: 147 197 253;
+    --blue-400: 96 165 250;
+    --blue-500: 59 130 246;
+    --blue-600: 37 99 235;
+    --blue-700: 29 78 216;
+    --blue-800: 30 64 175;
+    accent-color: rgb(var(--blue-500));
   }
 
-  /* Purple theme - override blue colors with purple */
-  [data-theme='purple'] {
-    /* Background colors */
-    --tw-bg-opacity: 1;
+  :root[data-theme='purple'] {
+    --blue-50: 243 232 255;
+    --blue-100: 233 213 255;
+    --blue-200: 216 180 254;
+    --blue-300: 216 180 254;
+    --blue-400: 192 132 252;
+    --blue-500: 147 51 234;
+    --blue-600: 126 34 206;
+    --blue-700: 126 34 206;
+    --blue-800: 107 33 168;
   }
 
-  /* Override blue colors with purple in purple theme */
-  [data-theme='purple'] .bg-blue-50 {
-    background-color: rgb(243 232 255 / var(--tw-bg-opacity));
+  /* The system draws its own color around a focused element, orange on some Linux desktops */
+  :focus-visible {
+    outline: 2px solid rgb(var(--blue-500));
   }
 
-  [data-theme='purple'] .bg-blue-100 {
-    background-color: rgb(233 213 255 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .hover\:bg-blue-100:hover {
-    background-color: rgb(216 180 254 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .bg-blue-200 {
-    background-color: rgb(216 180 254 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .hover\:bg-blue-200:hover {
-    background-color: rgb(192 132 252 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .bg-blue-400 {
-    background-color: rgb(192 132 252 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .hover\:bg-blue-500:hover {
-    background-color: rgb(168 85 247 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .bg-blue-500 {
-    background-color: rgb(147 51 234 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .hover\:bg-blue-600:hover {
-    background-color: rgb(126 34 206 / var(--tw-bg-opacity));
-  }
-
-  [data-theme='purple'] .bg-blue-600 {
-    background-color: rgb(126 34 206 / var(--tw-bg-opacity));
-  }
-
-  /* Text colors */
-  [data-theme='purple'] .text-blue-600 {
-    color: rgb(147 51 234);
-  }
-
-  [data-theme='purple'] .text-blue-700 {
-    color: rgb(126 34 206);
-  }
-
-  [data-theme='purple'] .text-blue-800 {
-    color: rgb(107 33 168);
-  }
-
-  /* Border colors */
-  [data-theme='purple'] .border-blue-200 {
-    border-color: rgb(233 213 255);
-  }
-
-  [data-theme='purple'] .border-blue-300 {
-    border-color: rgb(216 180 254);
-  }
-
-  [data-theme='purple'] .border-blue-400 {
-    border-color: rgb(192 132 252);
-  }
-
-  [data-theme='purple'] .border-blue-500 {
-    border-color: rgb(168 85 247);
-  }
-
-  /* Ring colors for focus */
-  [data-theme='purple'] .focus\:ring-blue-500:focus {
-    --tw-ring-color: rgb(147 51 234);
-  }
-
-  [data-theme='purple'] .ring-blue-500 {
-    --tw-ring-color: rgb(147 51 234);
+  button:focus-visible {
+    outline-offset: 2px;
   }
 
   /* Background adjustments for purple theme */
-  [data-theme='purple'] .bg-gray-50 {
+  [data-theme='purple'] .bg-gray-50,
+  [data-theme='purple'] .hover\:bg-gray-50:hover {
     background-color: rgb(250 245 255 / var(--tw-bg-opacity));
   }
 
-  [data-theme='purple'] .bg-gray-100 {
+  [data-theme='purple'] .bg-gray-100,
+  [data-theme='purple'] .hover\:bg-gray-100:hover {
     background-color: rgb(243 232 255 / var(--tw-bg-opacity));
   }
 
-  [data-theme='purple'] .bg-gray-200 {
+  [data-theme='purple'] .bg-gray-200,
+  [data-theme='purple'] .hover\:bg-gray-200:hover {
     background-color: rgb(233 213 255 / var(--tw-bg-opacity));
   }
 
@@ -199,4 +146,40 @@ body {
 
 .animate-dialog-in {
   animation: dialog-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* A lesson in a low row of the calendar: time, name and status in one line */
+.lesson-slot {
+  container-type: size;
+}
+
+@container (max-height: 51px) {
+  .lesson-card {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.375rem;
+    padding-block: 0;
+    border-radius: 0.5rem;
+  }
+
+  .lesson-card-top {
+    display: contents;
+  }
+
+  .lesson-card-status {
+    order: 2;
+  }
+
+  /* The name needs the width: the button is there only while hovered, together with
+     the price, and the status stays in the color of the border then */
+  .lesson-card:not(:hover) .lesson-card-pay,
+  .lesson-card:hover .lesson-card-emoji {
+    display: none;
+  }
+
+  .lesson-card-name {
+    flex: 1;
+    min-width: 0;
+    order: 1;
+  }
 }

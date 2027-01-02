@@ -8,7 +8,7 @@ import {
 } from '@/utils/lessonStatus.ts';
 import useAppStore from '@/store/appStore';
 import { useNotification } from '../common/NotificationProvider';
-import { formatUAH } from '@/utils/financials';
+import { formatShortUAH } from '@/utils/financials';
 import { rejectionReason } from '@/utils/ipc';
 import type { Lesson } from '@/types';
 
@@ -65,6 +65,7 @@ function LessonCard({ lesson }: LessonCardProps) {
                 flex
                 items-center
                 gap-2
+                leading-none
                 overflow-hidden
                 cursor-pointer
                 hover:shadow-md
@@ -73,7 +74,9 @@ function LessonCard({ lesson }: LessonCardProps) {
         title={status}
       >
         <span className="font-bold text-gray-800">{formatTime(lesson.datetime)}</span>
-        <span className="text-sm text-gray-700 font-medium truncate">{lesson.student_name}</span>
+        <span className="text-sm leading-tight text-gray-700 font-medium truncate">
+          {lesson.student_name}
+        </span>
         <span className="ml-auto text-xs text-blue-600 font-medium shrink-0">Пробний</span>
       </div>
     );
@@ -83,11 +86,17 @@ function LessonCard({ lesson }: LessonCardProps) {
     <div
       onClick={handleClick}
       className={`
+                lesson-card
                 group
+                flex
+                flex-col
+                justify-center
                 ${bgColor} 
                 ${borderColor}
                 border-2
-                p-2
+                px-2
+                py-1
+                leading-tight
                 rounded-2xl
                 h-full
                 overflow-hidden
@@ -97,30 +106,30 @@ function LessonCard({ lesson }: LessonCardProps) {
             `}
     >
       {/* Time and status */}
-      <div className="flex items-center justify-between mb-1">
+      <div className="lesson-card-top flex items-center justify-between">
         <span className="font-bold text-gray-800">{formatTime(lesson.datetime)}</span>
-        <div className="flex items-center gap-1">
+        <div className="lesson-card-status flex items-center gap-1">
           {showPaymentButton && (
             <button
               onClick={handleTogglePayment}
-              className="text-lg hover:scale-110 transition-transform opacity-0 group-hover:opacity-100"
+              className="lesson-card-pay hover:scale-110 transition-transform opacity-0 group-hover:opacity-100"
               title="Відмітити як оплачений"
             >
               💵
             </button>
           )}
-          <span className="text-lg" title={status}>
+          <span className="lesson-card-emoji" title={status}>
             {emoji}
           </span>
         </div>
       </div>
 
       {/* Student name, and the price while hovered */}
-      <div className="flex items-baseline gap-2 text-sm text-gray-700 font-medium">
+      <div className="lesson-card-name flex items-baseline gap-2 text-sm leading-tight text-gray-700 font-medium">
         <span className="truncate">{lesson.student_name}</span>
         {price !== null && (
           <span className="ml-auto hidden group-hover:inline flex-shrink-0 text-xs font-bold">
-            {formatUAH(price)}
+            {formatShortUAH(price)}
           </span>
         )}
       </div>

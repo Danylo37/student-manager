@@ -25,9 +25,15 @@ function SettingsModal() {
   const Panel = TABS.find(({ key }) => key === tab)?.Panel ?? GeneralSettings;
 
   return (
-    <Modal isOpen={isOpen} onClose={() => closeModal('settings')} title="Налаштування" size="lg">
-      <div className="flex gap-6 h-[65vh]">
-        <nav className="w-44 flex-shrink-0 space-y-1">
+    <Modal
+      isOpen={isOpen}
+      onClose={() => closeModal('settings')}
+      title="Налаштування"
+      size="lg"
+      alignTop
+    >
+      <div className="flex items-start gap-6">
+        <nav className="w-44 flex-shrink-0 sticky top-0 space-y-1">
           {TABS.map(({ key, label }) => (
             <button
               key={key}
@@ -44,7 +50,7 @@ function SettingsModal() {
             </button>
           ))}
         </nav>
-        <div className="flex-1 min-w-0 overflow-y-auto px-1 pb-1">
+        <div className="flex-1 min-w-0">
           <Panel key={tab} />
         </div>
       </div>

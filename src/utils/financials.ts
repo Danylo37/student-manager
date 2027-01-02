@@ -1,4 +1,4 @@
-export { parseInputToKopiyky, kopiykyToInput, formatUAH } from '@shared/financials';
+export { parseInputToKopiyky, kopiykyToInput, formatUAH, formatShortUAH } from '@shared/financials';
 
 export type EarningsPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'all';
 

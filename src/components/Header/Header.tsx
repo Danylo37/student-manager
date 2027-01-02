@@ -10,7 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { formatDateRange } from '@/utils/dateHelpers';
-import { formatUAH } from '@/utils/financials';
+import { formatShortUAH, formatUAH } from '@/utils/financials';
 import { calculateTaxes, monthOf, netOf } from '@/utils/taxes';
 import { lessonsWordUA } from '@shared/plural';
 import { describeSyncStatus } from '@/utils/syncStatus';
@@ -74,7 +74,6 @@ function Header() {
   };
 
   const cloudFailed = syncStatus?.state === 'error';
-  const plain = (kopiyky: number) => formatUAH(kopiyky).replace(',00', '');
   const button =
     'h-9 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 disabled:opacity-50';
   const primary = `${button} bg-blue-500 hover:bg-blue-600 text-white`;
@@ -87,7 +86,7 @@ function Header() {
     }`;
 
   return (
-    <header className="bg-white border-b border-gray-200 shadow-sm">
+    <header className="flex-shrink-0 bg-white border-b border-gray-200 shadow-sm">
       <div className="px-4 py-2.5 flex items-center justify-between gap-4">
         {/* Left: actions */}
         <div className="flex items-center gap-2">
@@ -146,9 +145,15 @@ function Header() {
                   : undefined
               }
             >
-              · <span className="font-semibold text-green-700">{plain(weekGrossKopiyky)}</span>
+              ·{' '}
+              <span className="font-semibold text-green-700">
+                {formatShortUAH(weekGrossKopiyky)}
+              </span>
               {weekNetKopiyky !== weekGrossKopiyky && (
-                <span className="hidden 2xl:inline"> (≈ {plain(weekNetKopiyky)} нетто)</span>
+                <span className="hidden 2xl:inline">
+                  {' '}
+                  (≈ {formatShortUAH(weekNetKopiyky)} нетто)
+                </span>
               )}
             </span>
           )}

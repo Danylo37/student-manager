@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import useAppStore from './store/appStore';
 import useBalanceSync from './hooks/useBalanceSync';
 import useLessonTimers from './hooks/useLessonTimers';
@@ -27,6 +27,11 @@ function App() {
   useBalanceSync();
   useLessonTimers();
 
+  // On the root, so dialogs and toasts outside the layout follow it too
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
   useEffect(() => {
     void initialize();
   }, [initialize]);
@@ -34,7 +39,7 @@ function App() {
   return (
     <NotificationProvider>
       <CloudSync />
-      <div className="flex flex-col h-screen bg-gray-50" data-theme={theme}>
+      <div className="flex flex-col h-screen bg-gray-50">
         <Header />
 
         {(studentsError || lessonsError) && (

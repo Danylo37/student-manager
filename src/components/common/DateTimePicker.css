@@ -1,13 +1,7 @@
 :root {
-  --picker-main: #3b82f6;
-  --picker-hover: #dbeafe;
-  --picker-today: #eff6ff;
-}
-
-[data-theme='purple'] {
-  --picker-main: #9333ea;
-  --picker-hover: #e9d5ff;
-  --picker-today: #f3e8ff;
+  --picker-main: rgb(var(--blue-500));
+  --picker-hover: rgb(var(--blue-100));
+  --picker-today: rgb(var(--blue-50));
 }
 
 .react-datepicker {

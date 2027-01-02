@@ -11,6 +11,8 @@ interface ModalProps {
   /** Shows a back arrow next to the title — for modals reached from another one. */
   onBack?: () => void;
   backTitle?: string;
+  /** Keeps the top in place while the height follows the content, for a modal with tabs. */
+  alignTop?: boolean;
 }
 
 /**
@@ -24,6 +26,7 @@ function Modal({
   size = 'md',
   onBack,
   backTitle = 'Назад до списку учнів',
+  alignTop = false,
 }: ModalProps) {
   // Close on Escape key
   useEffect(() => {
@@ -51,11 +54,11 @@ function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50"
+      className={`fixed inset-0 z-50 flex justify-center bg-black bg-opacity-50 ${alignTop ? 'items-start pt-[10vh]' : 'items-center'}`}
       onClick={onClose}
     >
       <div
-        className={`bg-white rounded-lg shadow-xl ${sizeClasses[size]} mx-4 max-h-[90vh] flex flex-col`}
+        className={`bg-white rounded-lg shadow-xl ${sizeClasses[size]} mx-4 ${alignTop ? 'max-h-[80vh]' : 'max-h-[90vh]'} flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

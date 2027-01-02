@@ -9,6 +9,9 @@ import useAppStore from '@/store/appStore';
 import LessonCard from './LessonCard';
 import type { Lesson } from '@/types';
 
+/** An hour: the rows of the day share its height equally. */
+export const ROW_CLASS = 'flex-1 min-h-[2.5rem] border-b border-gray-200';
+
 interface DayColumnProps {
   date: Date;
   timeSlots: number[];
@@ -68,8 +71,11 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
       {/* Day header */}
       <div
         className={`
-                    p-3
-                    h-20
+                    h-14
+                    flex-shrink-0
+                    sticky
+                    top-0
+                    z-20
                     border-b
                     border-gray-200 
                     text-center
@@ -96,7 +102,6 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
           className={`
                     text-sm 
                     font-bold 
-                    mt-1
                     ${isTodayDate ? 'text-blue-700' : 'text-gray-700'}
                     `}
         >
@@ -105,7 +110,7 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
       </div>
 
       {/* Time grid */}
-      <div className="flex-1 relative">
+      <div className="flex-1 flex flex-col">
         {timeSlots.map((hour) => {
           const hourLessons = getLessonsForHour(hour);
           const offHours = !isWorkHour(hour, settings);
@@ -113,7 +118,7 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
           return (
             <div
               key={hour}
-              className={`h-20 border-b border-gray-200 relative p-2 transition-colors cursor-pointer ${
+              className={`${ROW_CLASS} relative transition-colors cursor-pointer ${
                 offHours ? 'bg-gray-100' : ''
               } ${hourLessons.length === 0 ? 'hover:bg-blue-50' : ''}`}
               title={offHours ? 'Поза годинами роботи' : undefined}
@@ -121,16 +126,16 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
             >
               {/* Lessons in this hour */}
               {hourLessons.map(({ id, lesson, minuteOffset }) => {
-                // Position and height follow the clock (60 minutes = 80px),
+                // Position and height follow the clock (60 minutes = the row),
                 // so a 30-minute trial lesson is visibly shorter.
-                const topPosition = (minuteOffset / 60) * 80;
-                const height = (lessonDurationMinutes(lesson.is_trial) / 60) * 80;
+                const top = (minuteOffset / 60) * 100;
+                const height = (lessonDurationMinutes(lesson.is_trial) / 60) * 100;
 
                 return (
                   <div
                     key={id}
-                    className="absolute left-1 right-3 z-10"
-                    style={{ top: `${topPosition}px`, height: `${height}px` }}
+                    className="lesson-slot absolute left-1 right-3 z-10"
+                    style={{ top: `${top}%`, height: `${height}%` }}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <LessonCard lesson={lesson} />
