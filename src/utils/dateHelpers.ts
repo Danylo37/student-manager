@@ -1,16 +1,10 @@
 import { startOfWeek, addDays, format, isSameDay, parseISO } from 'date-fns';
 import { uk } from 'date-fns/locale';
 
-/**
- * Get the start of the week (Monday)
- */
 export function getWeekStart(date: Date): Date {
   return startOfWeek(date, { weekStartsOn: 1 });
 }
 
-/**
- * Get array of 7 days of the week
- */
 export function getWeekDays(weekStart: Date): Date[] {
   const days: Date[] = [];
   for (let i = 0; i < 7; i++) {
@@ -39,9 +33,6 @@ export function formatDayOfWeekShort(date: Date): string {
   return format(date, 'EEEEEE', { locale: uk });
 }
 
-/**
- * Format time
- */
 export function formatTime(datetime: Date | string): string {
   const date = typeof datetime === 'string' ? parseISO(datetime) : datetime;
   return format(date, 'HH:mm');

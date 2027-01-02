@@ -288,7 +288,6 @@ function StudentsListModal() {
                 className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
               >
                 <div className="flex items-center justify-between gap-4">
-                  {/* Info */}
                   <div className="flex-1 min-w-0">
                     <h3 className="text-lg font-bold text-gray-800 truncate">{student.name}</h3>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-sm text-gray-600">
@@ -316,7 +315,6 @@ function StudentsListModal() {
                     </div>
                   </div>
 
-                  {/* Actions */}
                   <div className="flex items-center gap-2 flex-shrink-0">
                     {editingStudentId === student.id && editMode === 'name' ? (
                       <div className="flex items-center gap-2">

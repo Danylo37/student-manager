@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 
-// # Types
+// Types
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -38,7 +38,7 @@ interface NotificationContextValue {
   showChoice: <T extends string>(options: ChoiceOptions<T>) => Promise<T | null>;
 }
 
-// # Context
+// Context
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 
@@ -48,7 +48,7 @@ export function useNotification(): NotificationContextValue {
   return ctx;
 }
 
-// # Toast icons
+// Toast icons
 
 const icons: Record<ToastType, React.ReactNode> = {
   success: (
@@ -112,7 +112,7 @@ const toastStyles: Record<ToastType, { wrapper: string; icon: string; bar: strin
   },
 };
 
-// # Single Toast
+// Single Toast
 
 function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => void }) {
   const style = toastStyles[toast.type];
@@ -126,21 +126,17 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => 
         ${toast.exiting ? 'animate-toast-out' : 'animate-toast-in'}
       `}
     >
-      {/* Progress bar */}
       <div
         className={`absolute bottom-0 left-0 h-[3px] ${style.bar} animate-progress-bar`}
         style={{ animationDuration: `${duration}ms` }}
       />
 
-      {/* Icon */}
       <div className={`flex-shrink-0 rounded-lg p-1.5 ${style.icon}`}>{icons[toast.type]}</div>
 
-      {/* Message */}
       <p className="flex-1 text-sm font-medium text-gray-700 pt-0.5 leading-snug whitespace-pre-line">
         {toast.message}
       </p>
 
-      {/* Close button */}
       <button
         onClick={() => onClose(toast.id)}
         className="flex-shrink-0 text-gray-300 hover:text-gray-500 transition-colors mt-0.5"
@@ -154,7 +150,7 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: (id: string) => 
   );
 }
 
-// # Confirm Dialog
+// Confirm Dialog
 
 function ConfirmDialog({
   state,
@@ -190,22 +186,18 @@ function ConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div
         className="absolute inset-0 bg-gray-900/40 backdrop-blur-[2px] animate-fade-in"
         // Not the second half of the double click that opened the dialog
         onClick={(e) => e.detail < 2 && onAnswer(null)}
       />
 
-      {/* Dialog */}
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm animate-dialog-in overflow-hidden">
-        {/* Top accent */}
         <div
           className={`h-1 w-full ${danger ? 'bg-gradient-to-r from-red-400 to-rose-500' : 'bg-gradient-to-r from-blue-400 to-violet-500'}`}
         />
 
         <div className="p-6">
-          {/* Icon */}
           <div
             className={`w-12 h-12 rounded-2xl flex items-center justify-center mb-4 ${danger ? 'bg-red-50' : 'bg-blue-50'}`}
           >
@@ -240,10 +232,8 @@ function ConfirmDialog({
             )}
           </div>
 
-          {/* Title */}
           <h3 className="text-lg font-bold text-gray-900 mb-2">{title}</h3>
 
-          {/* Message */}
           <p className="text-sm text-gray-500 leading-relaxed mb-6">{message}</p>
 
           {/* Buttons: one choice sits next to cancel, several stack above it */}
@@ -274,7 +264,7 @@ function ConfirmDialog({
   );
 }
 
-// # Provider
+// Provider
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -330,7 +320,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     <NotificationContext.Provider value={{ showToast, showConfirm, showChoice }}>
       {children}
 
-      {/* Toast container */}
       <div className="fixed top-4 right-4 z-[90] flex flex-col gap-2 pointer-events-none">
         {toasts.map((toast) => (
           <div key={toast.id} className="pointer-events-auto">
@@ -339,7 +328,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         ))}
       </div>
 
-      {/* Confirm dialog */}
       {confirmState && <ConfirmDialog state={confirmState} onAnswer={handleConfirmAnswer} />}
     </NotificationContext.Provider>
   );

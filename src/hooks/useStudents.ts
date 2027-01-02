@@ -10,7 +10,6 @@ interface StudentStats {
 }
 
 interface UseStudentsReturn {
-  // State
   students: Student[];
   studentsLoading: boolean;
   studentsError: string | null;
@@ -20,7 +19,6 @@ interface UseStudentsReturn {
   totalStudents: number;
   stats: StudentStats;
 
-  // Actions
   loadStudents: () => Promise<void>;
   addStudent: (
     name: string,
@@ -33,30 +31,20 @@ interface UseStudentsReturn {
   deleteStudent: (studentId: number, refundAdvance: boolean) => Promise<void>;
   updateBalance: (studentId: number, amount: number) => Promise<number>;
 
-  // Helpers
   getStudentById: (studentId: number) => Student | undefined;
   searchStudents: (query: string) => Student[];
 }
 
-/**
- * Hook for working with students
- * Provides convenient methods and computed data
- */
 function useStudents(): UseStudentsReturn {
-  // Get state from store
   const students = useAppStore((state) => state.students);
   const studentsLoading = useAppStore((state) => state.studentsLoading);
   const studentsError = useAppStore((state) => state.studentsError);
 
-  // Get actions from store
   const loadStudents = useAppStore((state) => state.loadStudents);
   const addStudent = useAppStore((state) => state.addStudent);
   const deleteStudent = useAppStore((state) => state.deleteStudent);
   const updateBalance = useAppStore((state) => state.updateBalance);
 
-  /**
-   * Get student by ID
-   */
   const getStudentById = useCallback(
     (studentId: number): Student | undefined => {
       return students.find((s) => s.id === studentId);
@@ -64,9 +52,6 @@ function useStudents(): UseStudentsReturn {
     [students],
   );
 
-  /**
-   * Search students by name
-   */
   const searchStudents = useCallback(
     (query: string): Student[] => {
       if (!query || query.trim() === '') {
@@ -79,35 +64,20 @@ function useStudents(): UseStudentsReturn {
     [students],
   );
 
-  /**
-   * Get students sorted by name
-   */
   const studentsSorted = useMemo((): Student[] => {
     return [...students].sort((a, b) => a.name.localeCompare(b.name, 'uk'));
   }, [students]);
 
-  /**
-   * Get students with low balance (< 3)
-   */
   const studentsLowBalance = useMemo((): Student[] => {
     return students.filter((s) => s.balance < 3);
   }, [students]);
 
-  /**
-   * Get students with negative balance
-   */
   const studentsNegativeBalance = useMemo((): Student[] => {
     return students.filter((s) => s.balance < 0);
   }, [students]);
 
-  /**
-   * Get total number of students
-   */
   const totalStudents = students.length;
 
-  /**
-   * Get statistics
-   */
   const stats = useMemo((): StudentStats => {
     return {
       total: students.length,
@@ -118,7 +88,6 @@ function useStudents(): UseStudentsReturn {
   }, [students, studentsLowBalance, studentsNegativeBalance]);
 
   return {
-    // State
     students,
     studentsLoading,
     studentsError,
@@ -128,13 +97,11 @@ function useStudents(): UseStudentsReturn {
     totalStudents,
     stats,
 
-    // Actions
     loadStudents,
     addStudent,
     deleteStudent,
     updateBalance,
 
-    // Helpers
     getStudentById,
     searchStudents,
   };

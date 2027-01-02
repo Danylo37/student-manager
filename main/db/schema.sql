@@ -1,4 +1,4 @@
--- # STUDENTS
+-- STUDENTS
 -- is_tax_exempt: payments from this student stay out of the percentage tax base.
 CREATE TABLE IF NOT EXISTS students (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS students (
 -- The cash ledger: one row per payment received (+N lessons).
 -- Tracks how many lessons from this payment have been consumed.
 -- total_price in KOPIYKY (1 hryvnia = 100 kopiyky).
--- paid_at is when the money was actually received — taxes are calculated on it,
+-- paid_at is when the money was actually received - taxes are calculated on it,
 -- because a ФОП declares income by payment date, not by lesson date.
 -- A refund is a row with negative lessons_count and total_price; it is never
 -- consumed by lessons and simply reduces the cash of its period.
@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS payment_changes (
 -- student_name_cache preserves the name after deletion.
 -- price in KOPIYKY.
 -- payment_bundle_id links to the bundle that paid for this lesson.
--- is_trial: a 30-minute free lesson with no student of its own — it keeps the
+-- is_trial: a 30-minute free lesson with no student of its own - it keeps the
 -- name in student_name_cache and never touches balances, bundles or income.
 CREATE TABLE IF NOT EXISTS lessons (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS lessons (
   FOREIGN KEY (payment_bundle_id) REFERENCES payment_bundles (id) ON DELETE SET NULL
 );
 
--- # SCHEDULES
+-- SCHEDULES
 CREATE TABLE IF NOT EXISTS schedules (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER NOT NULL,
@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS schedules (
   FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE
 );
 
--- # DELETED LESSON SLOTS
+-- DELETED LESSON SLOTS
 CREATE TABLE IF NOT EXISTS deleted_lesson_slots (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   student_id INTEGER NOT NULL,
@@ -244,7 +244,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
   value TEXT NOT NULL
 );
 
--- # INDEXES
+-- INDEXES
 CREATE INDEX IF NOT EXISTS idx_lessons_datetime ON lessons (datetime);
 
 CREATE INDEX IF NOT EXISTS idx_lessons_student ON lessons (student_id);

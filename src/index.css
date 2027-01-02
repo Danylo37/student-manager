@@ -42,7 +42,6 @@
     outline-offset: 2px;
   }
 
-  /* Background adjustments for purple theme */
   [data-theme='purple'] .bg-gray-50,
   [data-theme='purple'] .hover\:bg-gray-50:hover {
     background-color: rgb(250 245 255 / var(--tw-bg-opacity));
@@ -58,7 +57,6 @@
     background-color: rgb(233 213 255 / var(--tw-bg-opacity));
   }
 
-  /* Border adjustments */
   [data-theme='purple'] .border-gray-200 {
     border-color: rgb(233 213 255);
   }
@@ -75,7 +73,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
 }
 
-/* ─── Notification Animations ─────────────────────────────────────────────── */
+/* Notification Animations */
 
 @keyframes toast-in {
   from {

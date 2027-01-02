@@ -16,7 +16,7 @@ const BACKUP_MAX_BYTES = 45 * 1024 * 1024;
 const PAIR_CODE = /^\d{6}$/;
 const ACK_STATUSES = new Set<Ack['status']>(['applied', 'failed']);
 
-// # DESKTOP
+// DESKTOP
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
@@ -150,7 +150,7 @@ async function forwardBackup(
   return json({ sent: true });
 }
 
-// # MINI APP
+// MINI APP
 
 const UNPAIRED = { snapshot: null, intents: [], deviceSeenAt: null, paired: false };
 
@@ -197,7 +197,7 @@ async function recordIntent(
   return json(intent, 202);
 }
 
-// # ROUTER
+// ROUTER
 
 const API_PREFIXES = ['/device/', '/app/', '/webhook/'];
 

@@ -2,7 +2,7 @@
 // the snapshot in main/sync/snapshot.js and applies intents in
 // main/sync/intents.js; the shapes here mirror those two files.
 
-// # SNAPSHOT
+// SNAPSHOT
 
 export interface SnapshotStudent {
   id: number;
@@ -34,7 +34,7 @@ export interface Snapshot {
   lessons: SnapshotLesson[];
 }
 
-// # INTENTS (registry v1)
+// INTENTS (registry v1)
 
 /** The lesson as the phone saw it, so the desktop can still name it once it is gone. */
 export interface LessonHint {

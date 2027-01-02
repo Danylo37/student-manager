@@ -6,7 +6,7 @@ export interface ActionMenuItem {
   icon: ReactNode;
   label: string;
   onClick: () => void;
-  /** Renders in red — for destructive actions. */
+  /** Renders in red - for destructive actions. */
   danger?: boolean;
   /** Draws a divider above the item. */
   separatorBefore?: boolean;
@@ -31,7 +31,7 @@ function ActionMenu({ items, title = 'Дії' }: { items: ActionMenuItem[]; titl
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     const trigger = triggerRef.current.getBoundingClientRect();
-    // Width comes from the widest label — labels never wrap.
+    // Width comes from the widest label - labels never wrap.
     const width = menuRef.current?.offsetWidth ?? MENU_MIN_WIDTH;
     const height = menuRef.current?.offsetHeight ?? 0;
     const below = trigger.bottom + 4;

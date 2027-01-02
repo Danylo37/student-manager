@@ -35,12 +35,10 @@ const EMOJIS: Record<LessonStatus, string> = {
   [LessonStatus.TRIAL]: '🔵',
 };
 
-/** Get status label in Ukrainian */
 export function getStatusLabel(status: LessonStatus): string {
   return LABELS[status] || 'Невідомо';
 }
 
-/** Get status emoji */
 export function getStatusEmoji(status: LessonStatus): string {
   return EMOJIS[status] || '⚪';
 }

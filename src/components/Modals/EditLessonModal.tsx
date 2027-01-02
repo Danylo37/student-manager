@@ -10,9 +10,6 @@ import { submitOnEnter } from '@/utils/keyboard';
 import { rejectionReason } from '@/utils/ipc';
 import Modal from './Modal';
 
-/**
- * Modal for editing lesson
- */
 function EditLessonModal() {
   const isOpen = useAppStore((state) => state.modals.editLesson);
   const closeModal = useAppStore((state) => state.closeModal);
@@ -158,7 +155,7 @@ function EditLessonModal() {
 
   if (!selectedLesson) return null;
 
-  // A deleted student's lesson keeps only a cached name — there is nothing to rename.
+  // A deleted student's lesson keeps only a cached name - there is nothing to rename.
   const canRenameStudent = !!selectedLesson.is_trial || selectedLesson.student_id !== null;
   const status = getLessonStatus(selectedLesson);
   const statusLabel = getStatusLabel(status);
@@ -170,7 +167,6 @@ function EditLessonModal() {
         onKeyDown={submitOnEnter(() => void handleSubmit())}
         className="space-y-4"
       >
-        {/* Student */}
         <div className="bg-gray-50 p-4 rounded-lg">
           <div className="text-sm text-gray-600">Учень</div>
           {editingName ? (
@@ -227,7 +223,6 @@ function EditLessonModal() {
           )}
         </div>
 
-        {/* Date and time */}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Дата *</label>
@@ -240,14 +235,12 @@ function EditLessonModal() {
           </div>
         </div>
 
-        {/* Error message */}
         {error && (
           <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
             {error}
           </div>
         )}
 
-        {/* Buttons */}
         <div className="flex gap-3 pt-4">
           <button
             type="button"

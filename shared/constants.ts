@@ -1,15 +1,5 @@
-/**
- * Application-wide constants
- */
-
-/**
- * Default lesson duration in minutes
- */
 export const LESSON_DURATION_MINUTES = 50;
 
-/**
- * Trial lesson duration in minutes
- */
 export const TRIAL_LESSON_DURATION_MINUTES = 30;
 
 /**

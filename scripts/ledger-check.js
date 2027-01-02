@@ -28,7 +28,7 @@ const path = require('path');
 const Module = require('module');
 const { randomUUID } = require('crypto');
 
-// # ELECTRON STAND-IN
+// ELECTRON STAND-IN
 
 const state = { userData: null, handlers: null, startupError: null };
 
@@ -111,7 +111,7 @@ async function loadTree(mainDir) {
   return tree;
 }
 
-// # DRIVERS
+// DRIVERS
 //
 // The same eight operations, sent the way the renderer sends them (IPC
 // channels) or wrapped as intents. Both return promises so scenarios read the
@@ -186,7 +186,7 @@ function viaIntents(tree) {
   };
 }
 
-// # SNAPSHOT
+// SNAPSHOT
 
 const WIDE = ['2000-01-01T00:00:00.000Z', '2100-01-01T00:00:00.000Z'];
 const FAR = '2100-01-01T00:00:00.000Z';
@@ -246,7 +246,7 @@ function summary(s) {
   );
 }
 
-// # SCENARIOS
+// SCENARIOS
 
 const PRICE = 50000; // 500 ₴ per lesson
 const at = (hours) => new Date(Date.UTC(2030, 0, 1, 10) + hours * 3600e3).toISOString();
@@ -695,7 +695,7 @@ const scenarios = [
   },
 ];
 
-// # CHECKS
+// CHECKS
 //
 // Assertions are [label, ok] pairs, optionally tagged with the fix they prove:
 // [label, ok, 'BUG-N']. Tagged pairs must fail on the --before tree.
@@ -1118,7 +1118,7 @@ async function checkRollback(tree) {
   return [['транзакция откатила всё', threw && balance === 0 && bundles === 0]];
 }
 
-// # MAIN
+// MAIN
 
 /** Everything that must hold whatever was done to the payments. */
 function ledgerProblems(tree) {

@@ -69,7 +69,7 @@ async function usernameOf(env: Env): Promise<string> {
   return botUsername;
 }
 
-// # CODES
+// CODES
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 
@@ -100,7 +100,7 @@ async function issue(
   return code;
 }
 
-// # COMMANDS
+// COMMANDS
 //
 // Every command is from a whitelisted user in a private chat; anyone else is
 // told their id, which is what the developer needs to let them in.
@@ -282,7 +282,7 @@ async function onCallback(
   }
 }
 
-// # WEBHOOK
+// WEBHOOK
 
 export async function handleWebhook(request: Request, env: Env): Promise<Response> {
   const token = request.headers.get('x-telegram-bot-api-secret-token') ?? '';

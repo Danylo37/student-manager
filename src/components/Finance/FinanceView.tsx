@@ -48,7 +48,7 @@ import { useNotification } from '../common/NotificationProvider';
 import TaxPaymentModal from '../Modals/TaxPaymentModal';
 import PaymentsHistory from './PaymentsHistory';
 
-// # Bar chart
+// Bar chart
 function MiniBarChart({ data }: { data: EarningsByDay[] }) {
   if (!data.length) return null;
   const max = Math.max(...data.map((d) => d.total), 1);
@@ -79,7 +79,7 @@ function MiniBarChart({ data }: { data: EarningsByDay[] }) {
   );
 }
 
-// # Stat card
+// Stat card
 function StatCard({
   label,
   value,
@@ -116,7 +116,7 @@ function StatCard({
   );
 }
 
-// # Day navigator
+// Day navigator
 function DayNavigator({
   selectedDate,
   onChange,
@@ -160,7 +160,7 @@ function DayNavigator({
   );
 }
 
-// # Period navigator (week / month / quarter / year)
+// Period navigator (week / month / quarter / year)
 function PeriodNavigator({
   offset,
   onOffset,
@@ -230,7 +230,7 @@ function Collapsible({
   );
 }
 
-// # Income simulator
+// Income simulator
 function IncomeSimulator() {
   const students = useAppStore((s) => s.students);
   const taxRates = useAppStore((s) => s.taxRates);
@@ -239,8 +239,8 @@ function IncomeSimulator() {
   const [open, setOpen] = useState(false);
 
   /**
-   * The projection is based on the weekly schedule — the lessons actually
-   * booked for each student — not on how many lessons happened in the past.
+   * The projection is based on the weekly schedule - the lessons actually
+   * booked for each student - not on how many lessons happened in the past.
    */
   const loadWeekly = useCallback(async () => {
     try {
@@ -427,14 +427,14 @@ function IncomeSimulator() {
   );
 }
 
-// # FinanceView
+// FinanceView
 
 /**
  * Which money the view shows.
- *  - cash    — what was received in the period. Taxes are due on this: a ФОП
+ *  - cash    - what was received in the period. Taxes are due on this: a ФОП
  *              declares income by payment date, so lessons paid a month ahead
  *              belong to the quarter of the payment, not of the lesson.
- *  - accrual — what was worked off in the period. Real load, no tax meaning.
+ *  - accrual - what was worked off in the period. Real load, no tax meaning.
  */
 type IncomeBasis = 'cash' | 'accrual';
 
@@ -527,7 +527,6 @@ function FinanceView() {
   const [payingTaxes, setPayingTaxes] = useState(false);
   const [openTotals, setOpenTotals] = useState<BalanceTotals>({ advance: 0, debt: 0 });
 
-  // Reset offset when switching periods
   useEffect(() => {
     setOffset(0);
   }, [period]);
@@ -676,7 +675,6 @@ function FinanceView() {
   return (
     <div className="finance-view flex-1 overflow-y-auto bg-gray-50 p-6">
       <div className="max-w-5xl mx-auto space-y-6">
-        {/* Header */}
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Фінанси</h1>
@@ -690,7 +688,6 @@ function FinanceView() {
           </button>
         </div>
 
-        {/* Period tabs + navigator */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1">
             {PERIODS.map(({ key, label }) => (
@@ -733,7 +730,6 @@ function FinanceView() {
           </div>
         </div>
 
-        {/* No price warning */}
         {noPrice && (
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-amber-800 text-sm">
             ⚠️ Уроки є, але ціна не встановлена.{' '}
@@ -754,7 +750,6 @@ function FinanceView() {
           </div>
         ) : (
           <>
-            {/* Summary cards */}
             <div className={`grid gap-4 ${GRID_COLS[cardCount] ?? 'grid-cols-4'}`}>
               <StatCard
                 label={isCash ? 'Отримано (каса)' : 'Зароблено (брутто)'}
@@ -905,7 +900,6 @@ function FinanceView() {
               </Collapsible>
             )}
 
-            {/* Chart */}
             {activeByDay.length > 0 && period !== 'day' && (
               <div className="bg-white border border-gray-200 rounded-xl p-5">
                 <h2 className="text-sm font-semibold text-gray-600 mb-4">
@@ -915,7 +909,6 @@ function FinanceView() {
               </div>
             )}
 
-            {/* By student */}
             {activeByStudent.length > 0 && (
               <div className="bg-white border border-gray-200 rounded-xl p-5">
                 <h2 className="text-sm font-semibold text-gray-600 mb-4">По учнях</h2>

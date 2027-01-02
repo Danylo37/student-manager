@@ -22,9 +22,6 @@ const DAYS_OF_WEEK: DayOfWeek[] = [
   { value: 6, label: 'Неділя' },
 ];
 
-/**
- * Modal for managing student schedule
- */
 function ScheduleModal() {
   const isOpen = useAppStore((state) => state.modals.schedule);
   const closeModal = useAppStore((state) => state.closeModal);
@@ -189,7 +186,6 @@ function ScheduleModal() {
       size="lg"
     >
       <div className="space-y-6">
-        {/* Add new schedule */}
         <div className="bg-blue-50 p-4 rounded-lg">
           <h3 className="font-bold text-gray-800 mb-3">Додати день уроку</h3>
           <form
@@ -225,7 +221,6 @@ function ScheduleModal() {
           {error && <div className="mt-3 text-red-600 text-sm">{error}</div>}
         </div>
 
-        {/* Current schedule */}
         <div>
           <h3 className="font-bold text-gray-800 mb-3">Поточний розклад</h3>
           {schedules.filter((s) => s.is_active).length === 0 ? (
@@ -270,7 +265,6 @@ function ScheduleModal() {
           )}
         </div>
 
-        {/* Inactive schedules */}
         {hasInactiveSchedules && (
           <div>
             <h3 className="font-bold text-gray-600 mb-3">Неактивні розклади</h3>
@@ -314,7 +308,6 @@ function ScheduleModal() {
           </div>
         )}
 
-        {/* Summary */}
         {schedules.filter((s) => s.is_active).length > 0 && (
           <div className="bg-gray-50 p-4 rounded-lg">
             <div className="text-sm text-gray-600">
@@ -324,7 +317,6 @@ function ScheduleModal() {
           </div>
         )}
 
-        {/* Auto-create button */}
         <div className="pt-4 border-t border-gray-200">
           <button
             onClick={handleAutoCreate}

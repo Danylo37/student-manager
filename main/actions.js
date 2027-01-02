@@ -46,7 +46,7 @@ function toLedgerTime(paidAt) {
   return new Date(paidAt).toISOString().slice(0, 19).replace('T', ' ');
 }
 
-// # STUDENTS
+// STUDENTS
 
 /**
  * A new student, with the lessons they have already paid for recorded as the
@@ -79,8 +79,8 @@ function addStudent(name, balance, priceKopiyky = null, options = {}) {
 }
 
 /**
- * Parting with a student. What they paid ahead is either handed back — a refund
- * like any other, recorded before the row goes so it can still name them — or
+ * Parting with a student. What they paid ahead is either handed back - a refund
+ * like any other, recorded before the row goes so it can still name them - or
  * kept as the income of its period. One transaction, so a deletion that fails
  * leaves no refund behind.
  */
@@ -151,7 +151,7 @@ function setDiscountTemplate(discountId, isTemplate) {
   });
 }
 
-// # BALANCE
+// BALANCE
 
 /**
  * Explicit payment for N lessons, with a known total when a discount applies,
@@ -361,7 +361,7 @@ function deleteTaxPayment(quarter) {
   });
 }
 
-// # LESSONS
+// LESSONS
 
 function addLesson(studentId, datetime, isCompleted, isTrial, studentName) {
   return transaction(() => db.addLesson(studentId, datetime, isCompleted, isTrial, studentName));

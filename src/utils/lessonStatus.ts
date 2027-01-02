@@ -8,9 +8,6 @@ export {
   shouldBeCompleted,
 } from '@shared/lessonStatus';
 
-/**
- * Get lesson status based on payment and time
- */
 export function getLessonStatus(lesson: Lesson): LessonStatus {
   return lessonStatusOf({
     isTrial: !!lesson.is_trial,
@@ -19,9 +16,6 @@ export function getLessonStatus(lesson: Lesson): LessonStatus {
   });
 }
 
-/**
- * Get status border color (Tailwind class)
- */
 export function getStatusBorderColor(status: LessonStatus): string {
   const colors: Record<LessonStatus, string> = {
     [LessonStatus.PAID]: 'border-green-500',
@@ -32,9 +26,6 @@ export function getStatusBorderColor(status: LessonStatus): string {
   return colors[status] || 'border-gray-500';
 }
 
-/**
- * Get status background color light (Tailwind class)
- */
 export function getStatusBgLight(status: LessonStatus): string {
   const colors: Record<LessonStatus, string> = {
     [LessonStatus.PAID]: 'bg-green-50',
@@ -45,9 +36,6 @@ export function getStatusBgLight(status: LessonStatus): string {
   return colors[status] || 'bg-gray-50';
 }
 
-/**
- * Check if lesson is today
- */
 export function isToday(datetime: string): boolean {
   const now = new Date();
   const lessonDate = new Date(datetime);

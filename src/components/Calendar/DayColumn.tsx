@@ -24,9 +24,6 @@ interface LessonTime {
   minuteOffset: number;
 }
 
-/**
- * Day column component for calendar with time grid
- */
 function DayColumn({ date, timeSlots }: DayColumnProps) {
   const { getLessonsForDate } = useLessons();
   const openAddLessonModal = useAppStore((state) => state.openAddLessonModal);
@@ -35,9 +32,6 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
   const dayLessons = getLessonsForDate(date);
   const isTodayDate = isToday(date.toISOString());
 
-  /**
-   * This memo recalculates only when dayLessons changes
-   */
   const lessonTimes = useMemo((): LessonTime[] => {
     return dayLessons.map((lesson) => {
       const lessonDate = new Date(lesson.datetime);
@@ -50,16 +44,10 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
     });
   }, [dayLessons]);
 
-  /**
-   * Get lessons for a specific hour
-   */
   const getLessonsForHour = (hour: number): LessonTime[] => {
     return lessonTimes.filter((lt) => lt.hour === hour);
   };
 
-  /**
-   * Handle click on time slot
-   */
   const handleTimeSlotClick = async (hour: number): Promise<void> => {
     const datetime = new Date(date);
     datetime.setHours(hour, 0, 0, 0);
@@ -68,7 +56,6 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
 
   return (
     <div className="flex flex-col h-full border-r border-gray-200 last:border-r-0">
-      {/* Day header */}
       <div
         className={`
                     h-14
@@ -85,7 +72,6 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
                     ${isTodayDate ? 'bg-blue-50 border-blue-300' : 'bg-gray-50'}
                 `}
       >
-        {/* Day of week */}
         <div
           className={`
                     text-xs 
@@ -97,7 +83,6 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
           {formatDayOfWeekShort(date)}
         </div>
 
-        {/* Date */}
         <div
           className={`
                     text-sm 
@@ -109,7 +94,6 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
         </div>
       </div>
 
-      {/* Time grid */}
       <div className="flex-1 flex flex-col">
         {timeSlots.map((hour) => {
           const hourLessons = getLessonsForHour(hour);
@@ -124,7 +108,6 @@ function DayColumn({ date, timeSlots }: DayColumnProps) {
               title={offHours ? 'Поза годинами роботи' : undefined}
               onClick={() => void handleTimeSlotClick(hour)}
             >
-              {/* Lessons in this hour */}
               {hourLessons.map(({ id, lesson, minuteOffset }) => {
                 // Position and height follow the clock (60 minutes = the row),
                 // so a 30-minute trial lesson is visibly shorter.

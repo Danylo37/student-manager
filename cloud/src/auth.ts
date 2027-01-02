@@ -31,7 +31,7 @@ export function safeEqual(a: string, b: string): boolean {
   return crypto.subtle.timingSafeEqual(x, y);
 }
 
-// # DESKTOP
+// DESKTOP
 //
 // The Bearer is the secret handed out at pairing; only its hash is stored, so
 // the lookup by hash is the whole check. A secret replaced by a later pairing
@@ -46,7 +46,7 @@ export async function requireDevice(request: Request, env: Env): Promise<number>
   return accountId;
 }
 
-// # MINI APP
+// MINI APP
 //
 // The only authorization: Telegram signs initData with HMAC(key = HMAC("WebAppData",
 // BOT_TOKEN)); the signature, its age and the user id whitelist are all checked here.

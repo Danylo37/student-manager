@@ -1,11 +1,7 @@
 import { useEffect, useRef } from 'react';
 import useAppStore from '@/store/appStore';
 
-/**
- * Backup sync mechanism
- * Only runs when app starts or user returns
- * Main sync is now handled by useLessonTimers
- */
+/** A spare sync on start and on coming back to the window; useLessonTimers does the rest. */
 function useBalanceSync(): void {
   const syncLessons = useAppStore((state) => state.syncLessons);
 
@@ -27,10 +23,8 @@ function useBalanceSync(): void {
   };
 
   useEffect(() => {
-    // On app start
     void performSync();
 
-    // When user returns to the app
     const handleFocus = (): void => {
       void performSync();
     };

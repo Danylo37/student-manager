@@ -2,10 +2,10 @@ export { parseInputToKopiyky, kopiykyToInput, formatUAH, formatShortUAH } from '
 
 export type EarningsPeriod = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'all';
 
-/** Average weeks in a month (52 / 12) — converts a weekly rate to a monthly one. */
+/** Average weeks in a month (52 / 12) - converts a weekly rate to a monthly one. */
 export const WEEKS_PER_MONTH = 52 / 12;
 
-// # DATE RANGES
+// DATE RANGES
 
 export interface DateRange {
   start: string; // ISO (inclusive)
@@ -142,7 +142,7 @@ function fmtShort(d: Date): string {
   return d.toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit' });
 }
 
-// # MISC HELPERS
+// MISC HELPERS
 
 /** Format a percentage change: "+12%" or "−5%" */
 export function formatChange(

@@ -1,12 +1,12 @@
 export { LessonStatus } from '../utils/lessonStatus';
 
-// # DATABASE TYPES
+// DATABASE TYPES
 
 export interface Student {
   id: number;
   name: string;
   balance: number;
-  /** 0 | 1 — payments from this student stay out of the percentage tax base. */
+  /** 0 | 1 - payments from this student stay out of the percentage tax base. */
   is_tax_exempt: number;
   created_at: string;
   completed_lessons_count?: number;
@@ -21,7 +21,7 @@ export interface Lesson {
   previous_datetime: string | null;
   is_completed: number;
   is_paid: number;
-  /** 0 | 1 — a free 30-minute trial lesson: no student, no price, no balance. */
+  /** 0 | 1 - a free 30-minute trial lesson: no student, no price, no balance. */
   is_trial: number;
   price: number | null; // kopiyky; null until lesson completes
   /** Scheduled lessons only: the prepaid slot it will take, else the current price. */
@@ -146,7 +146,7 @@ export interface ChangeRow {
 export interface EarningsStats {
   total: number; // kopiyky
   lessons_with_price: number;
-  lessons_paid: number; // completed, paid and priced — the ones `total` is built from
+  lessons_paid: number; // completed, paid and priced - the ones `total` is built from
   lessons_total: number;
 }
 
@@ -163,7 +163,7 @@ export interface EarningsByStudent {
   count: number;
 }
 
-/** Money actually received in a period — the tax base (касовий метод). */
+/** Money actually received in a period - the tax base (касовий метод). */
 export interface CashStats {
   total: number; // kopiyky
   taxable: number; // kopiyky; the part of total the percentage taxes are charged on
@@ -256,7 +256,7 @@ export interface BalanceTotals {
   debt: number; // kopiyky, always >= 0
 }
 
-// # API TYPES
+// API TYPES
 
 /** Either a total or a percent. A total for everybody names the price it is for. */
 export interface DiscountInput {
@@ -290,7 +290,7 @@ export interface UpdateLessonData {
   student_name_cache?: string;
 }
 
-// # ELECTRON API
+// ELECTRON API
 
 export interface ElectronAPI {
   // Students
@@ -490,7 +490,7 @@ declare global {
   }
 }
 
-// # MODAL & STORE TYPES
+// MODAL & STORE TYPES
 
 export interface ModalState {
   addStudent: boolean;
@@ -542,7 +542,7 @@ export interface AppState {
   taxPayments: TaxPayment[];
   syncStatus: SyncStatus | null;
 
-  // Actions — Students
+  // Students
   loadStudents: () => Promise<void>;
   addStudent: (
     name: string,
@@ -557,7 +557,7 @@ export interface AppState {
   setStudentTaxExempt: (studentId: number, exempt: boolean) => Promise<void>;
   updateStudentName: (studentId: number, name: string) => Promise<void>;
 
-  // Actions — Lessons
+  // Lessons
   loadLessons: () => Promise<void>;
   addLesson: (data: AddLessonData) => Promise<void>;
   updateLesson: (lessonId: number, updates: UpdateLessonData) => Promise<void>;
@@ -565,22 +565,22 @@ export interface AppState {
   deleteLesson: (lessonId: number) => Promise<void>;
   syncLessons: () => Promise<void>;
 
-  // Actions — Schedules
+  // Schedules
   loadSchedules: (studentId: number) => Promise<void>;
   addSchedule: (studentId: number, dayOfWeek: number, time: string) => Promise<void>;
   deleteSchedule: (scheduleId: number) => Promise<void>;
   toggleScheduleActive: (scheduleId: number) => Promise<void>;
   autoCreateLessons: (studentId: number) => Promise<number>;
 
-  // Actions — Navigation
+  // Navigation
   nextWeek: () => void;
   prevWeek: () => void;
   goToToday: () => void;
 
-  // Actions — View
+  // View
   setView: (view: AppView) => void;
 
-  // Actions — Modals
+  // Modals
   openModal: (modalName: ModalName) => void;
   openSettings: (tab?: SettingsTab) => void;
   openAddLessonModal: (datetime: Date | null, studentId?: number) => void;
@@ -590,18 +590,18 @@ export interface AppState {
   selectStudentForSchedule: (student: Student) => void;
   selectStudentForDiscounts: (student: Student) => void;
 
-  // Actions: settings
+  // Settings
   loadSettings: () => Promise<void>;
   saveSettings: (changes: Partial<AppSettings>) => Promise<void>;
 
-  // Actions — Taxes
+  // Taxes
   loadTaxes: () => Promise<void>;
   setTaxRate: (tax: TaxKind, month: string, value: number) => Promise<void>;
   deleteTaxRate: (tax: TaxKind, month: string) => Promise<void>;
   saveTaxPayment: (quarter: string, payment: TaxPaymentInput) => Promise<void>;
   deleteTaxPayment: (quarter: string) => Promise<void>;
 
-  // Actions — Cloud sync
+  // Cloud sync
   setSyncStatus: (status: SyncStatus) => void;
 
   // App lifecycle

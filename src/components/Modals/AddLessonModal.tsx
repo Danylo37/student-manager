@@ -9,9 +9,6 @@ import { DatePickerInput, TimePickerInput } from '../common/DateTimePicker';
 import { submitOnEnter } from '@/utils/keyboard';
 import Modal from './Modal';
 
-/**
- * Modal for adding new lesson
- */
 function AddLessonModal() {
   const isOpen = useAppStore((state) => state.modals.addLesson);
   const closeModal = useAppStore((state) => state.closeModal);
@@ -160,7 +157,6 @@ function AddLessonModal() {
         onKeyDown={submitOnEnter(() => void handleSubmit())}
         className="space-y-4"
       >
-        {/* Trial lesson */}
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -174,7 +170,6 @@ function AddLessonModal() {
           <span className="text-sm font-medium text-gray-700">Пробний урок</span>
         </label>
 
-        {/* Student */}
         {isTrial ? (
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Ім'я *</label>
@@ -218,7 +213,6 @@ function AddLessonModal() {
           </div>
         )}
 
-        {/* Date and time */}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Дата *</label>
@@ -231,21 +225,18 @@ function AddLessonModal() {
           </div>
         </div>
 
-        {/* Warning for past datetime */}
         {isPastTime && (
           <div className="bg-orange-50 border border-orange-200 text-orange-800 px-4 py-3 rounded text-sm">
             ⚠️ Час уже минув. Урок буде автоматично позначено як проведений
           </div>
         )}
 
-        {/* Trial info */}
         {isTrial && (
           <div className="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-lg text-sm">
             Пробний урок: 30 хвилин, безкоштовно. Ім'я не додається до списку учнів
           </div>
         )}
 
-        {/* Payment info */}
         {selectedStudent && (
           <div
             className={`p-4 rounded-lg ${
@@ -266,14 +257,12 @@ function AddLessonModal() {
           </div>
         )}
 
-        {/* Error message */}
         {error && (
           <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded">
             {error}
           </div>
         )}
 
-        {/* Buttons */}
         <div className="flex gap-3 pt-4">
           <button
             type="button"

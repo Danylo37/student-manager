@@ -6,18 +6,15 @@ interface ModalProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
-  /** auto: as wide as its content, never narrower than sm — for a form whose button row sets the width. */
+  /** auto: as wide as its content, never narrower than sm - for a form whose button row sets the width. */
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'auto';
-  /** Shows a back arrow next to the title — for modals reached from another one. */
+  /** Shows a back arrow next to the title - for modals reached from another one. */
   onBack?: () => void;
   backTitle?: string;
   /** Keeps the top in place while the height follows the content, for a modal with tabs. */
   alignTop?: boolean;
 }
 
-/**
- * Base modal component with overlay
- */
 function Modal({
   isOpen,
   onClose,
@@ -28,7 +25,6 @@ function Modal({
   backTitle = 'Назад до списку учнів',
   alignTop = false,
 }: ModalProps) {
-  // Close on Escape key
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
@@ -61,7 +57,6 @@ function Modal({
         className={`bg-white rounded-lg shadow-xl ${sizeClasses[size]} mx-4 ${alignTop ? 'max-h-[80vh]' : 'max-h-[90vh]'} flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div className="flex items-center gap-3 min-w-0">
             {onBack && (
@@ -83,7 +78,6 @@ function Modal({
           </button>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">{children}</div>
       </div>
     </div>

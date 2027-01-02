@@ -41,7 +41,7 @@ const toIntent = (row: IntentRow): Intent => ({
   author: row.first_name,
 });
 
-// # ACCOUNTS
+// ACCOUNTS
 
 export type Role = 'owner' | 'member';
 
@@ -98,7 +98,7 @@ export async function deleteAccount(db: D1Database, accountId: number): Promise<
   await db.prepare('DELETE FROM accounts WHERE id = ?1').bind(accountId).run();
 }
 
-// # CODES
+// CODES
 
 export type CodeKind = 'pair' | 'invite';
 
@@ -202,7 +202,7 @@ export async function joinByInvite(
   return joined.results[0]?.account_id ?? null;
 }
 
-// # SNAPSHOT
+// SNAPSHOT
 
 export async function readSnapshot(db: D1Database, accountId: number): Promise<unknown | null> {
   const row = await db
@@ -240,7 +240,7 @@ export async function writeSnapshot(
   return result.meta.changes > 0;
 }
 
-// # DEVICE
+// DEVICE
 
 export async function touchDevice(
   db: D1Database,
@@ -264,7 +264,7 @@ export async function readDeviceSeenAt(db: D1Database, accountId: number): Promi
   return row?.seen_at ?? null;
 }
 
-// # INTENTS
+// INTENTS
 
 export async function pendingIntents(
   db: D1Database,

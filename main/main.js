@@ -123,11 +123,11 @@ function registerIpcHandlers() {
     });
   };
 
-  // # App
+  // App
   handle('app:get-release-notes', () => consumeReleaseNotes());
   handle('app:get-releases', () => listReleases());
 
-  // # Students
+  // Students
   handle('db:get-students', () => db.getStudents());
   // Money entered on the desktop is received right now unless a paidAt is given
   handle('db:add-student', (_, name, balance, price, isTaxExempt, discounts, payment) =>
@@ -156,13 +156,13 @@ function registerIpcHandlers() {
     actions.deleteStudent(studentId, !!refundAdvance),
   );
 
-  // # Lesson prices
+  // Lesson prices
   handle('db:set-student-price', (_, studentId, price) => db.setStudentPrice(studentId, price));
   handle('db:get-student-current-price', (_, studentId) => db.getStudentCurrentPrice(studentId));
   handle('db:get-student-price-history', (_, studentId) => db.getStudentPriceHistory(studentId));
   handle('db:delete-student-price', (_, priceId) => db.deleteStudentPrice(priceId));
 
-  // # Discounts
+  // Discounts
   handle('db:get-discounts', (_, studentId) => db.getDiscounts(studentId));
   handle('db:get-global-discounts', () => db.getGlobalDiscounts());
   handle('db:add-discount', (_, studentId, discount) => actions.addDiscount(studentId, discount));
@@ -187,7 +187,7 @@ function registerIpcHandlers() {
   handle('db:delete-tax-payment', (_, quarter) => actions.deleteTaxPayment(quarter));
   handle('db:get-tax-changes', () => db.getTaxChanges());
 
-  // # Financial stats
+  // Financial stats
   handle('db:get-earnings-stats', (_, s, e) => db.getEarningsStats(s, e));
   handle('db:get-earnings-by-day', (_, s, e) => db.getEarningsByDay(s, e));
   handle('db:get-earnings-by-student', (_, s, e) => db.getEarningsByStudent(s, e));
@@ -203,7 +203,7 @@ function registerIpcHandlers() {
   handle('db:add-correction', (_, correction) => actions.addCorrection(correction));
   handle('db:get-payment-changes', (_, id) => db.getPaymentChanges(id ?? null));
 
-  // # Lessons
+  // Lessons
   handle('db:get-lessons', (_, s, e) => db.getLessons(s, e));
   handle('db:get-price-details', (_, id) => db.getPriceDetails(id));
   handle('db:add-lesson', (_, data) =>
@@ -219,7 +219,7 @@ function registerIpcHandlers() {
   handle('db:toggle-lesson-payment', (_, id) => actions.toggleLessonPayment(id, null));
   handle('db:delete-lesson', (_, id) => actions.deleteLesson(id));
 
-  // # Schedules
+  // Schedules
   handle('db:get-schedules', (_, studentId) => db.getSchedules(studentId));
   handle('db:get-weekly-schedule-counts', () => db.getWeeklyScheduleCounts());
   handle('db:add-schedule', (_, studentId, day, time) => db.addSchedule(studentId, day, time));
@@ -227,7 +227,7 @@ function registerIpcHandlers() {
   handle('db:toggle-schedule-active', (_, id) => db.toggleScheduleActive(id));
   handle('db:auto-create-lessons', (_, studentId) => db.autoCreateLessons(studentId));
 
-  // # Sync
+  // Sync
   handle('db:sync-lessons', async () => {
     await sync.pullFirst();
     const completed = db.syncCompletedLessons();
@@ -236,7 +236,7 @@ function registerIpcHandlers() {
     return completed;
   });
 
-  // # Cloud sync
+  // Cloud sync
   handle('sync:get-settings', () => sync.getSettings());
   handle('sync:pair', (_, code) => sync.pair(code));
   handle('sync:disable', () => {

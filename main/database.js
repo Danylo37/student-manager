@@ -8,7 +8,7 @@ const { Rejection, REASON } = require('./rejection');
 
 let db = null;
 
-// # INIT & MIGRATION
+// INIT & MIGRATION
 
 const databasePath = () => path.join(app.getPath('userData'), 'students.db');
 
@@ -325,7 +325,7 @@ function migrateV2Steps() {
   `);
 }
 
-// # LEDGER REBUILD
+// LEDGER REBUILD
 //
 // Earlier versions let a refund take the money back without releasing the lessons
 // it had already paid for, and decided "paid" from students.balance instead of the
@@ -333,7 +333,7 @@ function migrateV2Steps() {
 // every student's ledger in order with today's rules puts them back in step.
 //
 // Money is never touched: total_price and paid_at stay as they are, so the cash of
-// every past period — the tax base — is unchanged. Lessons from before prices
+// every past period - the tax base - is unchanged. Lessons from before prices
 // existed (no price) and students who never had a payment recorded keep what they
 // have.
 
@@ -530,7 +530,7 @@ function linkOldRefunds() {
   `);
 }
 
-// # STUDENTS
+// STUDENTS
 
 function getStudents() {
   return db
@@ -589,7 +589,6 @@ function deleteStudent(studentId) {
   `,
   ).run(studentId);
 
-  // Delete incomplete lessons
   db.prepare(`DELETE FROM lessons WHERE student_id = ? AND is_completed = 0`).run(studentId);
 
   // Delete student (cascades schedules, lesson_prices, discounts, deleted_slots)
@@ -658,7 +657,7 @@ function markOldestUnpaidLessonsAsPaid(studentId, count) {
   }
 }
 
-// # LESSON PRICES  (all values in kopiyky)
+// LESSON PRICES  (all values in kopiyky)
 
 function setStudentPrice(studentId, priceKopiyky) {
   return db
@@ -723,7 +722,7 @@ function deleteStudentPrice(priceId) {
   db.prepare('DELETE FROM lesson_prices WHERE id = ?').run(priceId);
 }
 
-// # PAYMENT BUNDLES
+// PAYMENT BUNDLES
 
 /**
  * What a payment for N lessons costs and what it is made of. A package for that
@@ -1064,7 +1063,7 @@ function returnLessonToBundle(bundleId) {
   );
 }
 
-// # BALANCE HISTORY
+// BALANCE HISTORY
 
 /**
  * Log a payment or balance correction made by the teacher. Only called from the
@@ -1357,7 +1356,7 @@ function getPaymentChanges(historyId = null) {
     }));
 }
 
-// # DISCOUNTS  (total_price in kopiyky)
+// DISCOUNTS  (total_price in kopiyky)
 
 /** The student's own packages and the common discounts that fit their price. */
 function getDiscounts(studentId) {
@@ -1560,13 +1559,13 @@ function getTaxChanges() {
     }));
 }
 
-// # FINANCIAL STATS
+// FINANCIAL STATS
 //
 // Two views of the same money, and they legitimately differ inside a period:
-//  - CASH     — what was paid (payment_bundles by paid_at). This is the tax base:
+//  - CASH     - what was paid (payment_bundles by paid_at). This is the tax base:
 //               a ФОП declares income on the date the money arrives, so a month
 //               paid upfront in June belongs to Q2 even if the lessons are in Q3.
-//  - EARNED   — what was worked off (lessons by datetime). Shows real load.
+//  - EARNED   - what was worked off (lessons by datetime). Shows real load.
 // cash = earned + change in what is still open (see getBalanceTotals).
 
 /** A lesson counts as earned once it is completed, paid and has a price. */
@@ -1656,10 +1655,10 @@ function getCashByStudent(startDate, endDate) {
 
 /**
  * The two sides of what is still open at a moment in time:
- *  - advance — money received for lessons that have not been given yet. Counted
+ *  - advance - money received for lessons that have not been given yet. Counted
  *    per payment and never below zero, so one student's debt cannot eat another
  *    student's advance.
- *  - debt    — lessons already given and not paid for, at the price of their date.
+ *  - debt    - lessons already given and not paid for, at the price of their date.
  * Refunds do not appear here: a refund closes slots on the payment it cancels
  * (amount_cancelled), so the money it took back is already out of the advance.
  * @param {string} asOf - ISO moment (exclusive)
@@ -1743,7 +1742,7 @@ function getEarningsByStudent(startDate, endDate) {
     .all(startDate, endDate);
 }
 
-// # LESSONS
+// LESSONS
 
 function getLessons(startDate, endDate) {
   const lessons = db
@@ -1884,7 +1883,6 @@ function getPaymentDetails(bundleId, lessonId) {
 function addLesson(studentId, datetime, isCompleted, isTrial = false, trialName = null) {
   if (isTrial) studentId = null;
 
-  // Get student name for cache
   const student = studentId
     ? db.prepare('SELECT name, balance FROM students WHERE id = ?').get(studentId)
     : null;
@@ -1947,7 +1945,7 @@ function updateLesson(lessonId, updates) {
     values.push(completed ? 1 : 0);
 
     // Marked completed: snapshot the price and settle the payment. is_paid is not
-    // taken from the caller — it follows the prepayment slot the lesson takes.
+    // taken from the caller - it follows the prepayment slot the lesson takes.
     if (completed && !current.is_completed && current.student_id) {
       if (current.price === null) {
         const settled = settleCompletedLesson(
@@ -2022,7 +2020,7 @@ function toggleLessonPayment(lessonId, paidAt = null) {
 
   // Money arrives, now or at paidAt when it is recorded after the fact, so it
   // needs its own row in the cash ledger. The lesson is attached to it right
-  // away — it is exactly what that payment bought. When the student is already
+  // away - it is exactly what that payment bought. When the student is already
   // deleted the row simply has no owner, like every other payment that outlived
   // its student.
   let price = lesson.price;
@@ -2058,7 +2056,6 @@ function deleteLesson(lessonId) {
   db.prepare('DELETE FROM lessons WHERE id = ?').run(lessonId);
 
   if (lesson.is_completed) {
-    // Restore balance
     if (lesson.student_id) updateStudentBalance(lesson.student_id, 1);
     // Return the lesson to its payment bundle, and hand the freed slot straight
     // to the oldest lesson still waiting for one
@@ -2090,7 +2087,7 @@ function cleanupExpiredDeletedSlots() {
   return db.prepare('DELETE FROM deleted_lesson_slots WHERE datetime < ?').run(threshold).changes;
 }
 
-// # AUTO SYNC
+// AUTO SYNC
 
 function syncCompletedLessons() {
   cleanupExpiredDeletedSlots();
@@ -2162,7 +2159,7 @@ function syncCompletedLessons() {
   return sync();
 }
 
-// # SCHEDULES
+// SCHEDULES
 
 function getSchedules(studentId) {
   return db
@@ -2226,7 +2223,7 @@ function toggleScheduleActive(scheduleId) {
   db.prepare('UPDATE schedules SET is_active = NOT is_active WHERE id = ?').run(scheduleId);
 }
 
-// # AUTO CREATE LESSONS
+// AUTO CREATE LESSONS
 
 function autoCreateLessons(studentId) {
   const schedules = getSchedules(studentId).filter((s) => s.is_active);
@@ -2299,7 +2296,7 @@ function autoCreateLessonsForAllStudents() {
   return total;
 }
 
-// # INTENT LOG
+// INTENT LOG
 //
 // What the sync layer (main/sync/intents.js) reads before it applies an intent,
 // and how it remembers the ones it decided on. Nothing here moves money.
@@ -2443,7 +2440,7 @@ function saveSettings(changes) {
   }
 }
 
-// # SYNC STATE
+// SYNC STATE
 
 function getSyncState(key) {
   return db.prepare('SELECT value FROM sync_state WHERE key = ?').get(key)?.value ?? null;
@@ -2467,7 +2464,7 @@ function setSyncState(key, value) {
   ).run(key, String(value));
 }
 
-// # EXPORTS
+// EXPORTS
 
 module.exports = {
   initDatabase,

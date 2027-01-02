@@ -118,7 +118,6 @@ function Header() {
             )}
           </button>
 
-          {/* View toggle */}
           <div className="h-9 px-1 ml-2 flex items-center gap-1 bg-gray-100 rounded-lg">
             <button
               onClick={() => setView('calendar')}

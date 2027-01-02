@@ -32,7 +32,7 @@ const KEY = {
   lastSyncAt: 'last_sync_at',
 };
 
-// # STATUS
+// STATUS
 //
 // off:     no address or no secret saved
 // idle:    the last cycle finished
@@ -56,7 +56,7 @@ function getStatus() {
   return status;
 }
 
-// # SETTINGS
+// SETTINGS
 //
 // The secret is stored only as safeStorage ciphertext. On Linux without a
 // keyring the OS backend is basic_text, which Electron refuses to use unless
@@ -139,7 +139,7 @@ function readConfig() {
   return { url, secret: readSecret() };
 }
 
-// # HTTP
+// HTTP
 
 function describe(error) {
   if (error.name === 'TimeoutError') return 'Сервер не відповідає';
@@ -181,7 +181,7 @@ async function request(config, method, path, body) {
   throw new Error(`Сервер відповів ${response.status}: ${json?.error ?? response.statusText}`);
 }
 
-// # PULL
+// PULL
 
 // What the phone did, kept for the renderer until it asks: a window that is
 // still loading would miss a broadcast, and the intents applied on start are
@@ -238,7 +238,7 @@ async function pullAndApply(config) {
   return decided;
 }
 
-// # PUSH
+// PUSH
 
 async function pushSnapshot(config) {
   const snapshot = buildSnapshot();
@@ -285,7 +285,7 @@ async function uploadBackup(content, date) {
   }
 }
 
-// # CYCLE
+// CYCLE
 
 let running = null;
 let again = false;

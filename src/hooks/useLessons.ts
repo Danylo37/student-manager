@@ -27,7 +27,6 @@ interface TimeSlotResult {
 }
 
 interface UseLessonsReturn {
-  // State
   lessons: Lesson[];
   lessonsLoading: boolean;
   lessonsError: string | null;
@@ -35,7 +34,6 @@ interface UseLessonsReturn {
   lessonsByStatus: LessonsByStatus;
   stats: LessonStats;
 
-  // Actions
   loadLessons: () => Promise<void>;
   addLesson: (data: AddLessonData) => Promise<void>;
   updateLesson: (lessonId: number, updates: UpdateLessonData) => Promise<void>;
@@ -44,7 +42,6 @@ interface UseLessonsReturn {
   prevWeek: () => void;
   goToToday: () => void;
 
-  // Helpers
   getLessonsForDate: (date: Date) => Lesson[];
   getLessonsForStudent: (studentId: number) => Lesson[];
   getLessonById: (lessonId: number) => Lesson | undefined;
@@ -52,19 +49,13 @@ interface UseLessonsReturn {
   getNextTimeSlot: (date: Date) => TimeSlotResult;
 }
 
-/**
- * Hook for working with lessons
- * Provides convenient methods and filtered data
- */
 function useLessons(): UseLessonsReturn {
-  // Get state from store
   const lessons = useAppStore((state) => state.lessons);
   const lessonsLoading = useAppStore((state) => state.lessonsLoading);
   const lessonsError = useAppStore((state) => state.lessonsError);
   const currentWeek = useAppStore((state) => state.currentWeek);
   const settings = useAppStore((state) => state.settings);
 
-  // Get actions from store
   const loadLessons = useAppStore((state) => state.loadLessons);
   const addLesson = useAppStore((state) => state.addLesson);
   const updateLesson = useAppStore((state) => state.updateLesson);
@@ -73,13 +64,9 @@ function useLessons(): UseLessonsReturn {
   const prevWeek = useAppStore((state) => state.prevWeek);
   const goToToday = useAppStore((state) => state.goToToday);
 
-  /**
-   * This memo recalculates only when lessons array changes
-   */
   const lessonsByDate = useMemo((): Record<string, Lesson[]> => {
     const grouped: Record<string, Lesson[]> = {};
 
-    // Group lessons by date
     lessons.forEach((lesson) => {
       const dateKey = formatDate(new Date(lesson.datetime), 'yyyy-MM-dd');
       if (!grouped[dateKey]) {
@@ -88,7 +75,6 @@ function useLessons(): UseLessonsReturn {
       grouped[dateKey].push(lesson);
     });
 
-    // Sort lessons in each date group
     Object.keys(grouped).forEach((key) => {
       grouped[key].sort((a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime());
     });
@@ -96,9 +82,6 @@ function useLessons(): UseLessonsReturn {
     return grouped;
   }, [lessons]);
 
-  /**
-   * Get lessons for specific date
-   */
   const getLessonsForDate = useCallback(
     (date: Date): Lesson[] => {
       const dateKey = formatDate(date, 'yyyy-MM-dd');
@@ -107,9 +90,6 @@ function useLessons(): UseLessonsReturn {
     [lessonsByDate],
   );
 
-  /**
-   * Get lessons for specific student
-   */
   const getLessonsForStudent = useCallback(
     (studentId: number): Lesson[] => {
       return lessons.filter((lesson) => lesson.student_id === studentId);
@@ -117,9 +97,6 @@ function useLessons(): UseLessonsReturn {
     [lessons],
   );
 
-  /**
-   * Get lesson by ID
-   */
   const getLessonById = useCallback(
     (lessonId: number): Lesson | undefined => {
       return lessons.find((l) => l.id === lessonId);
@@ -127,9 +104,6 @@ function useLessons(): UseLessonsReturn {
     [lessons],
   );
 
-  /**
-   * Get lessons grouped by status
-   */
   const lessonsByStatus = useMemo((): LessonsByStatus => {
     const grouped: LessonsByStatus = {
       [LessonStatus.PAID]: [],
@@ -146,9 +120,6 @@ function useLessons(): UseLessonsReturn {
     return grouped;
   }, [lessons]);
 
-  /**
-   * Get lessons statistics
-   */
   const stats = useMemo((): LessonStats => {
     const total = lessons.length;
     const paid = lessonsByStatus[LessonStatus.PAID].length;
@@ -166,9 +137,6 @@ function useLessons(): UseLessonsReturn {
     };
   }, [lessons, lessonsByStatus]);
 
-  /**
-   * Check if there are lessons on specific date
-   */
   const hasLessonsOnDate = useCallback(
     (date: Date): boolean => {
       const dateKey = formatDate(date, 'yyyy-MM-dd');
@@ -193,7 +161,6 @@ function useLessons(): UseLessonsReturn {
         return { time: defaultTime, date: nextDay };
       };
 
-      // Helper function to calculate next time slot based on current time
       const getNextTimeSlotFromNow = (baseDate: Date): TimeSlotResult => {
         const now = new Date();
         const currentHour = now.getHours();
@@ -233,7 +200,6 @@ function useLessons(): UseLessonsReturn {
   );
 
   return {
-    // State
     lessons,
     lessonsLoading,
     lessonsError,
@@ -241,7 +207,6 @@ function useLessons(): UseLessonsReturn {
     lessonsByStatus,
     stats,
 
-    // Actions
     loadLessons,
     addLesson,
     updateLesson,
@@ -250,7 +215,6 @@ function useLessons(): UseLessonsReturn {
     prevWeek,
     goToToday,
 
-    // Helpers
     getLessonsForDate,
     getLessonsForStudent,
     getLessonById,

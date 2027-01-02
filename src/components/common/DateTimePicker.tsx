@@ -16,9 +16,6 @@ interface DateTimePickerProps {
   className?: string;
 }
 
-/**
- * Custom DateTimePicker with Ukrainian locale
- */
 function DateTimePicker({
   value,
   onChange,
@@ -55,9 +52,6 @@ interface DatePickerInputProps {
   className?: string;
 }
 
-/**
- * Separate Date Picker
- */
 export function DatePickerInput({ value, onChange, maxDate, className }: DatePickerInputProps) {
   return (
     <DateTimePicker

@@ -20,7 +20,7 @@ const { Rejection, REASON: REFUSAL } = require('../rejection');
 // same id can come back corrected. summary is the one line the desktop shows
 // for the intent, written with the names as they are at that moment.
 
-// # VALIDATION
+// VALIDATION
 
 const isId = (v) => Number.isInteger(v) && v > 0;
 const isKopiyky = (v) => Number.isInteger(v) && v >= 0;
@@ -66,7 +66,7 @@ const field = {
 /** The first failed check, or null when every check passed. */
 const firstError = (...errors) => errors.find(Boolean) ?? null;
 
-// # SUMMARY
+// SUMMARY
 //
 // One line per intent for the desktop, the way the tutor would say it: who,
 // how many lessons, which time, and once it is applied, what it cost and the
@@ -117,7 +117,7 @@ function signed(summary, intent) {
   return author && intent.members > 1 ? `${summary} · ${author}` : summary;
 }
 
-// # GUARDS
+// GUARDS
 //
 // What has to be true right before an action runs, read inside the transaction.
 
@@ -127,7 +127,7 @@ const trialNamed = (studentName) => ((studentName ?? '').trim() ? null : REASON.
 const slotTaken = (datetime, isTrial, exceptLessonId = null) =>
   db.findOverlappingLesson(datetime, isTrial, exceptLessonId) !== null;
 
-// # REGISTRY (v1)
+// REGISTRY (v1)
 //
 // validate: the payload's shape, before anything is read.
 // describe: the line for the desktop, read before the guard so it is there either way.
@@ -303,7 +303,7 @@ function canonical(payload) {
   return { ...payload, datetime: new Date(payload.datetime).toISOString() };
 }
 
-// # APPLY
+// APPLY
 
 function apply(intent) {
   const envelope = validateEnvelope(intent);
@@ -348,7 +348,7 @@ function apply(intent) {
   }
 }
 
-// # HISTORY
+// HISTORY
 
 /**
  * The decided intents, newest first, each with its line. Rows decided on before
