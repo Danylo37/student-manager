@@ -1,9 +1,18 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
-import { Check, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import useAppStore from '@/store/appStore';
 import {
   formatUAH,
   formatChange,
+  kopiykyToInput,
   getDateRangeForPeriod,
   getDayRange,
   parseInputToKopiyky,
@@ -33,8 +42,9 @@ import type {
   MonthlyTaxable,
 } from '@/types';
 import { monthsWordUA, lessonsWordUA } from '@shared/plural';
-import { isSameDayAs } from '@/utils/dateHelpers';
+import { formatDate, isSameDayAs } from '@/utils/dateHelpers';
 import { DatePickerInput } from '../common/DateTimePicker';
+import { useNotification } from '../common/NotificationProvider';
 import TaxPaymentModal from '../Modals/TaxPaymentModal';
 import PaymentsHistory from './PaymentsHistory';
 
@@ -450,6 +460,46 @@ const PERIODS: { key: EarningsPeriod; label: string }[] = [
   { key: 'all', label: 'Весь час' },
 ];
 
+/** A declaration counts the income from the start of the year. */
+const yearStart = ({ start }: DateRange) =>
+  new Date(new Date(start).getFullYear(), 0, 1).toISOString();
+
+/** What goes into the declaration: the money received, except for what is not taxed. */
+function DeclaredIncome({ cash, range }: { cash: CashStats; range: DateRange }) {
+  const { showToast } = useNotification();
+  const declared = Math.max(0, cash.taxable);
+  const exempt = cash.total - cash.taxable;
+  const last = new Date(new Date(range.end).getTime() - 1);
+  const months =
+    last.getMonth() === 11
+      ? `${last.getFullYear()} рік`
+      : `січень - ${formatDate(last, 'LLLL yyyy')}`;
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(kopiykyToInput(declared));
+    showToast('Суму скопійовано', 'success');
+  };
+
+  return (
+    <div className="mt-3 pt-3 border-t border-gray-200 text-xs text-gray-500">
+      <div>Дохід для декларації</div>
+      <div className="flex items-center gap-1 text-base font-bold text-gray-900">
+        {formatUAH(declared)}
+        <button
+          type="button"
+          onClick={() => void copy()}
+          title="Скопіювати суму"
+          className="p-1 text-gray-400 hover:text-gray-700"
+        >
+          <Copy size={14} />
+        </button>
+      </div>
+      <div>з каси за {months}</div>
+      {exempt !== 0 && <div>без податків: {formatUAH(exempt)}, сюди не входить</div>}
+    </div>
+  );
+}
+
 function FinanceView() {
   const openModal = useAppStore((s) => s.openModal);
   const taxRates = useAppStore((s) => s.taxRates);
@@ -469,6 +519,7 @@ function FinanceView() {
   const [byStudent, setByStudent] = useState<EarningsByStudent[]>([]);
   const [history, setHistory] = useState<BalanceHistoryEntry[]>([]);
   const [cash, setCash] = useState<CashStats | null>(null);
+  const [yearCash, setYearCash] = useState<CashStats | null>(null);
   const [prevCash, setPrevCash] = useState<CashStats | null>(null);
   const [cashByDay, setCashByDay] = useState<EarningsByDay[]>([]);
   const [cashByStudent, setCashByStudent] = useState<EarningsByStudent[]>([]);
@@ -501,7 +552,7 @@ function FinanceView() {
     try {
       const range = getActiveRange();
       const prevRange = getPrevRange();
-      const [s, byday, bystudent, ps, hist, c, cbyday, cbystudent, pc, totals, tax] =
+      const [s, byday, bystudent, ps, hist, c, cbyday, cbystudent, pc, totals, tax, yc] =
         await Promise.all([
           window.electron.getEarningsStats(range.start, range.end),
           window.electron.getEarningsByDay(range.start, range.end),
@@ -518,6 +569,7 @@ function FinanceView() {
             : Promise.resolve(null),
           window.electron.getBalanceTotals(range.end),
           window.electron.getTaxableByMonth(range.start, range.end),
+          window.electron.getCashStats(yearStart(range), range.end),
         ]);
       setStats(s);
       setByDay(byday);
@@ -530,6 +582,7 @@ function FinanceView() {
       setPrevCash(pc);
       setOpenTotals(totals);
       setTaxable(tax);
+      setYearCash(yc);
     } catch (e) {
       console.error(e);
     } finally {
@@ -709,7 +762,11 @@ function FinanceView() {
                 sub={isCash ? cashSub : 'вартість проведених уроків'}
                 accent={gross > 0}
                 change={period !== 'all' ? change : undefined}
-              />
+              >
+                {hasTax && yearCash && (isQuarter || period === 'year') && (
+                  <DeclaredIncome cash={yearCash} range={activeRange} />
+                )}
+              </StatCard>
               {hasTax && (
                 <StatCard
                   label="Податки"
@@ -782,52 +839,6 @@ function FinanceView() {
               />
             </div>
 
-            {/* Chart */}
-            {activeByDay.length > 0 && period !== 'day' && (
-              <div className="bg-white border border-gray-200 rounded-xl p-5">
-                <h2 className="text-sm font-semibold text-gray-600 mb-4">
-                  {isCash ? 'Оплати по днях' : 'Зароблено по днях'}
-                </h2>
-                <MiniBarChart data={activeByDay} />
-              </div>
-            )}
-
-            {/* By student */}
-            {activeByStudent.length > 0 && (
-              <div className="bg-white border border-gray-200 rounded-xl p-5">
-                <h2 className="text-sm font-semibold text-gray-600 mb-4">По учнях</h2>
-                <div className="space-y-3">
-                  {activeByStudent.map((s) => {
-                    const pct =
-                      gross > 0
-                        ? Math.min(100, Math.max(0, Math.round((s.total / gross) * 100)))
-                        : 0;
-                    return (
-                      <div key={s.student_id} className="flex items-center gap-3">
-                        <div className="w-36 text-sm font-medium text-gray-800 truncate">
-                          {s.student_name}
-                        </div>
-                        <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-blue-400 rounded-full"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <div className="text-sm font-semibold text-gray-700 w-28 text-right">
-                          {formatUAH(s.total)}
-                        </div>
-                        <div className="text-xs text-gray-400 w-16 text-right">
-                          {s.count !== 0 && `${s.count} ${lessonsWordUA(Math.abs(s.count))}`}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <PaymentsHistory entries={history} />
-
             {hasNotes && (
               <Collapsible
                 title="ℹ️ Пояснення до цифр"
@@ -893,6 +904,52 @@ function FinanceView() {
                 </div>
               </Collapsible>
             )}
+
+            {/* Chart */}
+            {activeByDay.length > 0 && period !== 'day' && (
+              <div className="bg-white border border-gray-200 rounded-xl p-5">
+                <h2 className="text-sm font-semibold text-gray-600 mb-4">
+                  {isCash ? 'Оплати по днях' : 'Зароблено по днях'}
+                </h2>
+                <MiniBarChart data={activeByDay} />
+              </div>
+            )}
+
+            {/* By student */}
+            {activeByStudent.length > 0 && (
+              <div className="bg-white border border-gray-200 rounded-xl p-5">
+                <h2 className="text-sm font-semibold text-gray-600 mb-4">По учнях</h2>
+                <div className="space-y-3">
+                  {activeByStudent.map((s) => {
+                    const pct =
+                      gross > 0
+                        ? Math.min(100, Math.max(0, Math.round((s.total / gross) * 100)))
+                        : 0;
+                    return (
+                      <div key={s.student_id} className="flex items-center gap-3">
+                        <div className="w-36 text-sm font-medium text-gray-800 truncate">
+                          {s.student_name}
+                        </div>
+                        <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-blue-400 rounded-full"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <div className="text-sm font-semibold text-gray-700 w-28 text-right">
+                          {formatUAH(s.total)}
+                        </div>
+                        <div className="text-xs text-gray-400 w-16 text-right">
+                          {s.count !== 0 && `${s.count} ${lessonsWordUA(Math.abs(s.count))}`}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <PaymentsHistory entries={history} />
 
             <IncomeSimulator />
           </>
